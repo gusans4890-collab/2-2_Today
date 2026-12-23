@@ -1,0 +1,191 @@
+// 서울시 공식 공개 데이터(공공누리 1유형, 출처표시)에서 무료 행사를 모으고
+// 직접 확인한 브랜드 혜택과 합쳐 public/feed.json 을 만든다.
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { applyChecked, canAsk } from './checked.mjs';
+import { culture } from './culture.mjs';
+import { readKey } from './key.mjs';
+import { publicData } from './public-data.mjs';
+import { addWeather, toAreas } from './weather.mjs';
+import { whoWith } from './with.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const PAGE = 'https://data.seoul.go.kr/dataList/dataView.do';
+const ROWS = 1000;
+const PAGES = 5; // 최근 등록된 5,000건
+const AHEAD_DAYS = 14;
+
+export const seoulDate = (d = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(d);
+
+const addDays = (ymd, n) =>
+  new Date(Date.parse(`${ymd}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+
+const clean = (v) => (!v || v === 'null' ? '' : String(v).replace(/\s+/g, ' ').trim());
+const httpUrl = (v) => (/^https?:\/\//.test(clean(v)) ? clean(v) : '');
+
+// 응답은 따옴표 없는 키를 쓰는 옛 형식이라 표준 JSON으로 바꿔 읽는다.
+export function parseRows(text) {
+  const start = text.indexOf('list:[');
+  if (start < 0) throw new Error('데이터 형식이 바뀌었습니다');
+  const body = text
+    .slice(start + 5, text.lastIndexOf(']') + 1)
+    .replace(/([{,])([A-Z_]+):"/g, '$1"$2":"')
+    .replace(/,\s*\]$/, ']')
+    .replace(/[\u0000-\u001f]/g, ' ');
+  return JSON.parse(body);
+}
+
+const DAYS = '일월화수목금토';
+const TOKEN = /(?<![가-힣\d])([일월화수목금토])(?:요일)?(?![가-힣])(?:\s*([-~])\s*([일월화수목금토])(?:요일)?(?![가-힣]))?/g;
+function daysIn(text) {
+  const out = new Set();
+  for (const m of text.matchAll(TOKEN)) {
+    let d = DAYS.indexOf(m[1]);
+    const end = m[3] ? DAYS.indexOf(m[3]) : d;
+    for (; ; d = (d + 1) % 7) { out.add(d); if (d === end) break; }
+  }
+  return out;
+}
+// 쉬는 요일(0=일)을 읽는다. 쉰다고 적힌 요일과, 여는 요일이 적혀 있을 때 빠진 요일이다.
+export function closedDays(time) {
+  let t = clean(time)
+    .replace(/(?:\d+\.\s*)+(?:\([일월화수목금토]\))?/g, ' ') // 날짜는 요일이 아니다
+    .replace(/\d+\s*월(?:\s*\d+\s*일)?/g, ' ')
+    .replace(/휴관일\s*:?\s*([^/※()\d]*)/g, '$1 휴관 ')
+    .replace(/공휴일/g, ' ').replace(/평일|주중/g, '월-금').replace(/주말/g, '토,일');
+  if (/상이|별도|격주|매일/.test(t)) return [];
+  const closed = new Set();
+  t = t.replace(/[^()\/※|｜\d]*(?:휴관|휴무|휴실)/g, (part) => {
+    daysIn(part.replace(/및/g, ' ')).forEach((d) => closed.add(d));
+    return ' ';
+  });
+  const open = /연장|야간개|참고|참조/.test(t) ? new Set() : daysIn(t);
+  if (open.size) for (let d = 0; d < 7; d++) if (!open.has(d)) closed.add(d);
+  return closed.size === 7 ? [] : [...closed].sort();
+}
+
+// 원본에 위도와 경도가 바뀌어 들어온 행이 있어 값의 범위로 구분한다.
+export function point(r) {
+  const v = [Number(r.LAT), Number(r.LOT)];
+  const lat = v.find((x) => x > 33 && x < 39);
+  const lon = v.find((x) => x > 124 && x < 132);
+  return lat && lon ? { lat: +lat.toFixed(5), lon: +lon.toFixed(5) } : {};
+}
+
+// 목록에서 읽기 쉬운 짧은 이름과 장소. 원래 제목은 상세 화면에 그대로 보여 준다.
+const HOST = /(?:재단|본부|구|구청|서울시|위원회|공단)$/;
+export function shortName(title) {
+  const venue = title.match(/^\[([^\]]+)\]\s*/);
+  const rest = venue ? title.slice(venue[0].length).trim() : title;
+  if (!rest) return title;
+  if (rest.length > 32) {
+    // 긴 제목은 괄호로 묶인 행사 고유 이름만 쓴다.
+    const names = [...rest.matchAll(/\[([^\[\]]+)\]|《([^《》]+)》|〈([^〈〉]+)〉|「([^「」]+)」/g)].map((m) => m[1] ?? m[2] ?? m[3] ?? m[4]);
+    const name = names.reverse().find((n) => n.length >= 5 && n.length <= 34);
+    if (name) return name.trim();
+  }
+  return /^\[[^\[\]]+\]$/.test(rest) ? rest.slice(1, -1) : rest;
+}
+export function shortPlace(place, title) {
+  const venue = title.match(/^\[([^\]]+)\]/)?.[1] ?? '';
+  const trim = (x) => x.replace(/\([^)]*\)?/g, ' ').split(/,|·|\s(?:지하\s*)?B?\d+(?:~\d+)?층|\sB\d/)[0].replace(/^서울시립\s+/, '').replace(/\s+/g, ' ').trim();
+  const p = trim(place);
+  const bad = !p || /^\d|\d:\d\d|^지하|^B\d/.test(p);
+  // 주최한 곳과 실제로 열리는 곳이 다르면 열리는 곳을 쓴다.
+  if (!bad && /디자인플라자|전시관|시청|대학교/.test(p) && !p.includes(trim(venue))) return p;
+  if (venue && (bad || !HOST.test(venue))) return trim(venue);
+  return bad ? place : p;
+}
+
+export function toEvent(r) {
+  const link = httpUrl(r.HMPG_ADDR) || httpUrl(r.ORG_LINK);
+  const e = {
+    id: 'seoul-' + ((r.HMPG_ADDR || '').match(/cultcode=(\d+)/)?.[1] ?? clean(r.TITLE) + clean(r.STRTDATE)),
+    title: clean(r.TITLE),
+    name: shortName(clean(r.TITLE)),
+    spot: shortPlace(clean(r.PLACE), clean(r.TITLE)),
+    kind: clean(r.CODENAME).replace(/^축제-.*/, '축제'),
+    gu: clean(r.GUNAME),
+    place: clean(r.PLACE),
+    starts: clean(r.STRTDATE).slice(0, 10),
+    ends: clean(r.END_DATE).slice(0, 10),
+    time: clean(r.PRO_TIME),
+    who: clean(r.USE_TRGT),
+    added: clean(r.RGSTDATE).slice(0, 10),
+    closed: closedDays(r.PRO_TIME),
+    holidayOff: /공휴일[^\/\d]*(?:휴관|휴무|휴실)/.test(clean(r.PRO_TIME)),
+    link,
+    sido: '서울',
+    addr: '',
+    fee: clean(r.USE_FEE) || '무료',
+    host: clean(r.ORG_NAME),
+    // 개인 휴대전화로 보이는 번호는 싣지 않는다.
+    phone: clean(r.INQUIRY).match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '',
+    about: [clean(r.PROGRAM), clean(r.ETC_DESC)].filter((x) => x.length > 5).join(' ').slice(0, 300),
+    ...point(r),
+  };
+  return { ...e, withs: whoWith(e, clean(r.THEMECODE)) };
+}
+
+// 무료로 표시돼 있어도 요금 칸에 금액이 있으면 뺀다.
+export const reallyFree = (r) => r.IS_FREE === '무료' && !/[1-9][\d,]*\s*(?:천|만)?\s*원/.test(clean(r.USE_FEE));
+
+export async function collect() {
+  const today = seoulDate();
+  const limit = addDays(today, AHEAD_DAYS);
+  const seen = new Map();
+  let rowsRead = 0;
+  for (let i = 0; i < PAGES; i++) {
+    const q = new URLSearchParams({ onepagerow: ROWS, infId: 'OA-15486', srvType: 'S', serviceKind: 1, pageNo: 1 + i * 10, ibpage: 1 + i * 10 });
+    const res = await fetch(`${PAGE}?${q}`, { signal: AbortSignal.timeout(60000) });
+    if (!res.ok) throw new Error(`서울 열린데이터광장 응답 ${res.status}`);
+    const rows = parseRows(await res.text());
+    rowsRead += rows.length;
+    for (const r of rows) {
+      if (!reallyFree(r)) continue;
+      const e = toEvent(r);
+      if (!e.title || !e.link || e.ends < today || e.starts > limit) continue;
+      if (!seen.has(e.id)) seen.set(e.id, e);
+    }
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  if (!seen.size) throw new Error('무료 행사가 0건이라 저장하지 않습니다');
+  const { items, weekly } = JSON.parse(await readFile(path.join(root, 'data/brands.json'), 'utf8'));
+  const open = await publicData(path.join(root, 'data/public.json'), today);
+  const known = JSON.parse(await readFile(path.join(root, 'data/checked.json'), 'utf8'));
+  open.shows = applyChecked(open.shows.filter(canAsk), known.shows);
+  open.festivals = applyChecked(open.festivals.filter(canAsk), known.festivals);
+  // 인증키가 있는 PC에서만 전국 행사를 더한다. 실패해도 나머지 목록은 만든다.
+  const key = await readKey();
+  const wide = key ? await culture(key, path.join(root, 'data/culture-cache.json'), today, limit).catch((e) => { console.error('[전국 행사]', e.message); return []; }) : [];
+  const live = (e) => e.ends >= today && e.starts <= addDays(today, 45);
+  const same = new Set();
+  const events = [...seen.values(), ...wide, ...open.shows].filter((e) => {
+    const k = `${e.sido}|${e.name.replace(/[^가-힣a-z0-9]/gi, '')}|${e.starts}`;
+    return live(e) && (e.sido !== '서울' || e.id.startsWith('seoul-')) && !same.has(k) && same.add(k);
+  });
+  const areas = toAreas([...events, ...open.markets]);
+  if (key) await addWeather(key, areas).catch((e) => console.error('[날씨]', e.message));
+  const feed = {
+    generatedAt: new Date().toISOString(),
+    source: '서울특별시 문화행사 정보(서울 열린데이터광장, 공공누리 1유형), 전국공연행사정보표준데이터(공공데이터포털)' + (wide.length ? ', 한눈에보는문화정보(한국문화정보원)' : ''),
+    brands: items.filter((b) => !b.ends || b.ends >= today),
+    weekly,
+    events: events.map((e) => ({ ...e, withs: e.withs ?? whoWith(e) })).sort((a, b) => a.ends.localeCompare(b.ends)),
+    festivals: open.festivals.filter((e) => e.sido !== '서울' && live(e)).sort((a, b) => a.starts.localeCompare(b.starts)),
+    markets: open.markets,
+    areas,
+  };
+  await mkdir(path.join(root, 'public'), { recursive: true });
+  const out = path.join(root, 'public/feed.json');
+  await writeFile(out + '.tmp', JSON.stringify(feed));
+  await rename(out + '.tmp', out);
+  console.log(`[수집] ${rowsRead}건을 읽어 무료 행사 ${feed.events.length}건, 브랜드 혜택 ${feed.brands.length}건, 오일장 ${feed.markets.length}곳, 지역 축제 ${feed.festivals.length}건 저장`);
+  return feed;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  collect().catch((e) => { console.error('[수집 실패]', e.message, '- 이전 목록을 그대로 둡니다'); process.exit(1); });
+}

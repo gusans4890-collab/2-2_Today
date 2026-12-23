@@ -1,0 +1,110 @@
+import * as Location from 'expo-location';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
+import { loadFeed, readSet, readText, writeSet, writeText, type Feed } from './feed';
+import { order, type Point, type Sort } from './order';
+import type { Mode } from './theme';
+import { distanceKm, seoulNow } from './when';
+
+export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'find' } | { kind: 'filter'; of: 'events' | 'markets' };
+export type When = 'today' | 'last' | 'new' | 'soon';
+
+function useSet(key: string) {
+  const [v, set] = useState<string[]>([]);
+  useEffect(() => { readSet(key).then(set); }, [key]);
+  const toggle = useCallback((id: string) => set((old) => {
+    const next = old.includes(id) ? old.filter((x) => x !== id) : [...old, id];
+    writeSet(key, next);
+    return next;
+  }), [key]);
+  return [v, toggle] as const;
+}
+function useText<S extends string>(key: string, first: S) {
+  const [v, set] = useState<S>(first);
+  useEffect(() => { readText(key).then((x) => x && set(x as S)); }, [key]);
+  const put = useCallback((x: S) => { set(x); writeText(key, x); }, [key]);
+  return [v, put] as const;
+}
+
+function useStore(open: (p: Page) => void) {
+  const [feed, setFeed] = useState<Feed | null>(null);
+  const [offline, setOffline] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [now, setNow] = useState(seoulNow);
+  const [saved, toggleSaved] = useSet('saved');
+  const [got, toggleGot] = useSet('got');
+  const [mine, toggleMine] = useSet('mine');
+  const [savedRegion, putRegion] = useText<string>('region', '');
+  const region = REGIONS.includes(savedRegion) ? savedRegion : '';
+  const [gu, setGu] = useText<string>('gu', '');
+  const [who, setWho] = useText<string>('who', 'all');
+  const [when, setWhen] = useState<When>('today');
+  const [sort, setSort] = useText<Sort>('sort', 'end');
+  const [sheet, setSheet] = useState<'events' | 'markets' | null>(null);
+  const [mode, setMode] = useText<Mode>('mode', 'auto');
+  // 위치는 메모리에만 두고 저장하거나 보내지 않는다.
+  const [here, setHere] = useState<Point | null>(null);
+  const [whereMsg, setWhereMsg] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await loadFeed();
+      setFeed(r.feed); setOffline(r.offline); setFailed(false);
+    } catch { setFailed(true); }
+    setNow(seoulNow());
+    setLoading(false);
+  }, []);
+  useEffect(() => {
+    load();
+    const clock = setInterval(() => setNow(seoulNow()), 30e3);
+    const again = setInterval(load, 10 * 60e3);
+    const sub = AppState.addEventListener('change', (x) => { if (x === 'active') load(); });
+    return () => { clearInterval(clock); clearInterval(again); sub.remove(); };
+  }, [load]);
+
+  const setRegion = useCallback((r: string) => { putRegion(r); setGu(''); setHere(null); setWhereMsg(''); }, [putRegion, setGu]);
+  const leave = useCallback(() => { setHere(null); setWhereMsg(''); }, []);
+  /** 현위치를 켜고 가까운순으로 바꾼다. 거절하면 false를 돌려주어 지역을 고르게 한다. */
+  const locate = useCallback(async () => {
+    if (here) { setSort('near'); return true; }
+    setWhereMsg('위치를 확인하는 중이에요');
+    try {
+      const p = await Location.requestForegroundPermissionsAsync();
+      if (!p.granted) { setWhereMsg('위치 권한이 꺼져 있어요. 지역을 직접 골라 주세요.'); return false; }
+      const c = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setHere({ lat: c.coords.latitude, lon: c.coords.longitude });
+      setWhereMsg('');
+      setSort('near');
+      return true;
+    } catch { setWhereMsg('지금은 위치를 확인할 수 없어요. 지역을 직접 골라 주세요.'); return false; }
+  }, [here, setSort]);
+
+  return { feed, offline, failed, loading, now, saved, toggleSaved, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, when, setWhen, mode, setMode, here, whereMsg, locate, leave, sort, setSort, sheet, setSheet, load, open };
+}
+export type Store = ReturnType<typeof useStore>;
+const Ctx = createContext<Store | null>(null);
+export function StoreProvider({ open, children }: { open: (p: Page) => void; children: (s: Store) => ReactNode }) {
+  const s = useStore(open);
+  return <Ctx.Provider value={s}>{children(s)}</Ctx.Provider>;
+}
+export const useApp = () => useContext(Ctx)!;
+
+export const REGIONS = ['서울', '경기', '인천', '강원', '대전', '세종', '충북', '충남', '전북', '전남광주', '대구', '경북', '부산', '울산', '경남', '제주'];
+
+/** 지금 고른 지역과 정렬대로 늘어놓은 목록 */
+export const sorted = <X extends Parameters<typeof order>[0][number]>(list: X[], s: Store, sort = s.sort): X[] =>
+  order(list, { here: s.here, region: s.region, gu: s.gu, sort, areas: s.feed?.areas ?? [] });
+const SKY: Record<string, string> = { S: '맑음', C: '구름 많음', O: '흐림', R: '비', M: '비나 눈', N: '눈' };
+/** 첫 화면 날짜 옆에 쓰는 동네 이름과 날씨. 동네는 휴대폰 안에서 가장 가까운 대표 지점으로 정한다. */
+export function placeAndSky(s: Store) {
+  const areas = s.feed?.areas ?? [];
+  let area = undefined as (typeof areas)[number] | undefined;
+  if (s.here) {
+    const by = [...areas].sort((a, b) => distanceKm(s.here!, a) - distanceKm(s.here!, b))[0];
+    if (by && distanceKm(s.here, by) < 25) area = by;
+  } else if (s.region) area = areas.find((a) => a.sido === s.region && (!s.gu || a.name === s.gu));
+  const hour = s.now.today.replaceAll('-', '') + String(Math.floor(s.now.minutes / 60)).padStart(2, '0');
+  return { place: s.here ? area?.name ?? '현위치' : s.gu || s.region, sky: SKY[area?.sky?.[hour] ?? ''] ?? '' };
+}

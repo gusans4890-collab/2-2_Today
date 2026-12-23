@@ -1,0 +1,102 @@
+// 한눈에보는문화정보(한국문화정보원, 이용허락범위 제한 없음)에서 서울 밖의 무료 행사를 모은다.
+// 목록에는 요금이 없어 행사마다 상세를 한 번씩 읽고, 읽은 것은 저장해 다시 묻지 않는다.
+import { readFile, writeFile } from 'node:fs/promises';
+import { cityOf, sidoOf } from './public-data.mjs';
+
+const API = 'https://apis.data.go.kr/B553457/cultureinfo';
+const MAX_DETAILS = 2500; // 하루 한도 10,000번 안에서 여러 번 모을 수 있게 한다.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const unescape = (s) => s.replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+const plain = (s) => unescape(unescape(s ?? '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+export const parseItems = (xml) => [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, body]) =>
+  Object.fromEntries([...body.matchAll(/<(\w+)>([\s\S]*?)<\/\1>/g)].map(([, k, v]) => [k, plain(v)])));
+const one = (xml, tag) => plain(xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1]);
+
+const WHY = {
+  30: '등록되지 않은 인증키입니다. 방금 신청했다면 30분쯤 뒤에 다시 해 보세요',
+  20: '이 자료에 대한 활용신청이 아직 승인되지 않았습니다', 22: '오늘 쓸 수 있는 횟수를 다 썼습니다', 31: '인증키 기한이 끝났습니다',
+};
+export async function call(key, op, params) {
+  let res;
+  try {
+    res = await fetch(`${API}/${op}?${new URLSearchParams({ serviceKey: key, ...params })}`, { signal: AbortSignal.timeout(30000) });
+  } catch { throw new Error('공공데이터포털에 연결하지 못했습니다'); } // 주소에 키가 있어 원래 오류는 남기지 않는다.
+  const xml = await res.text();
+  const code = one(xml, 'returnReasonCode') || one(xml, 'resultCode');
+  if (res.status === 401 || res.status === 403) throw new Error(WHY[30]);
+  if (!res.ok || !/^0*$/.test(code)) throw new Error(WHY[+code] ?? `공공데이터포털 응답 ${res.status} ${code}`);
+  return xml;
+}
+
+const ymd = (v) => (/^\d{8}$/.test(v ?? '') ? `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6)}` : '');
+export const isFree = (price = '') => /무료/.test(price) && !/[1-9][\d,]*\s*(?:천|만)?\s*원|유료/.test(price);
+
+export function toCulture(d) {
+  const addr = d.placeAddr ?? '';
+  const lat = +d.gpsY, lon = +d.gpsX;
+  const starts = ymd(d.startDate), ends = ymd(d.endDate);
+  if (!isFree(d.price) || !d.title || !starts || !ends) return null;
+  return {
+    id: `kcisa-${d.seq}`, title: d.title, name: d.title.replace(/^\[[^\]]+\]\s*(?=\S)/, ''), kind: d.realmName || '행사',
+    sido: sidoOf(addr) || sidoOf(d.area ?? ''), gu: cityOf(addr) || (d.sigungu ?? ''), place: d.place ?? '', spot: (d.place ?? '').replace(/\([^)]*\)/g, '').trim(), addr,
+    starts, ends, time: '', who: '', fee: d.price, host: '', about: (d.contents1 ?? '').slice(0, 300),
+    phone: d.phone?.match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '', added: d.firstSeen, closed: [], holidayOff: false,
+    link: /^https?:\/\//.test(d.url ?? '') ? d.url : /^https?:\/\//.test(d.placeUrl ?? '') ? d.placeUrl : '',
+    ...(lat > 33 && lat < 39 && lon > 124 && lon < 132 ? { lat, lon } : {}),
+  };
+}
+
+// 안내서의 쪽 번호 이름(PageNo)이 실제로 통하지 않으면 첫 쪽만 되풀이해서 온다. 그때는 흔히 쓰는 다른 이름으로 다시 묻는다.
+const PAGING = [(p, n) => ({ PageNo: p, numOfrows: n }), (p, n) => ({ pageNo: p, numOfRows: n }), (p, n) => ({ cPage: p, rows: n })];
+export async function listAll(ask, size = 100) {
+  const list = new Map();
+  let total = 0;
+  for (const name of PAGING) {
+    for (let page = 1; page <= 60; page++) {
+      const xml = await ask(name(page, size));
+      const items = parseItems(xml);
+      const before = list.size;
+      total = +one(xml, 'totalCount') || total;
+      items.forEach((x) => x.seq && list.set(x.seq, x));
+      if (!items.length || (list.size === before && page > 1) || (total && list.size >= total)) break;
+    }
+    if (!total || list.size >= total * 0.95) break;
+  }
+  console.log(`[전국 행사] 목록 ${total}건 중 ${list.size}건을 읽었습니다`);
+  return list;
+}
+
+export async function culture(key, file, today, until) {
+  let cache = {};
+  try { cache = JSON.parse(await readFile(file, 'utf8')); } catch {}
+  const list = await listAll((params) => call(key, 'period2', { ...params, from: today.replaceAll('-', ''), to: until.replaceAll('-', '') }));
+  const want = [...list.values()].filter((x) => x.seq && !/서울/.test(x.area ?? ''));
+  const todo = want.filter((x) => !cache[x.seq]).slice(0, MAX_DETAILS);
+  // 한꺼번에 물으면 거절당할 수 있어 두 줄로 천천히 읽고, 안 되면 조금 쉬었다가 두 번 더 해 본다.
+  const why = {};
+  let failed = 0, inRow = 0;
+  const work = async () => {
+    for (let x = todo.pop(); x && inRow < 20; x = todo.pop()) {
+      for (let turn = 1; ; turn++) {
+        await sleep(150);
+        try {
+          const d = parseItems(await call(key, 'detail2', { seq: x.seq }))[0];
+          if (d) cache[x.seq] = { ...x, ...d, thumbnail: undefined, imgUrl: undefined, firstSeen: today };
+          inRow = 0;
+          break;
+        } catch (e) {
+          if (turn < 3) { await sleep(turn * 2000); continue; }
+          failed++; inRow++;
+          why[e.message] = (why[e.message] ?? 0) + 1;
+          break;
+        }
+      }
+    }
+  };
+  await Promise.all([work(), work()]);
+  if (failed) console.error(`[전국 행사] 상세를 읽지 못한 것 ${failed}건, 다음에 읽을 것 ${todo.length}건:`, why);
+  const now = today.replaceAll('-', '');
+  cache = Object.fromEntries(Object.entries(cache).filter(([, d]) => (d.endDate ?? '') >= now));
+  await writeFile(file, JSON.stringify(cache));
+  return want.map((x) => cache[x.seq] && toCulture(cache[x.seq])).filter(Boolean);
+}

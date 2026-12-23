@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { marketOn, nextMarketDays } from '../src/market.ts';
+import { order } from '../src/order.ts';
+import { findMarkets } from '../src/search.ts';
+import { hasPlace, mapQuery, naverMap } from '../src/naver.ts';
+import { marketDays, sidoOf, toFestival, toMarket, toShow } from './public-data.mjs';
+import { isFree, parseItems, toCulture, listAll } from './culture.mjs';
+import { tidyKey } from './key.mjs';
+import { baseTime, skyCode, toAreas, toGrid, toHours } from './weather.mjs';
+import { whoWith } from './with.mjs';
+import { applyChecked, canAsk } from './checked.mjs';
+import { closedDays, parseRows, point, reallyFree, seoulDate, shortName, shortPlace } from './collect.mjs';
+assert.deepEqual(closedDays('10:00~18:00 (일·월·공휴일 휴관)'), [0, 1]);
+assert.deepEqual(closedDays('화-목 10:00~20:00 / 금 10:00~21:00 *상세 시간은 홈페이지 참고'), []); // 요일이 다 적혀 있지 않다
+assert.deepEqual(closedDays('주중 9:00~18:00 / 주말 9:00~17:00'), []);
+assert.deepEqual(closedDays('9:30~17:30 매주 월요일 휴관'), [1]);
+assert.deepEqual(closedDays('화-일 11:00~22:00 (월요일, 공휴일 휴관)'), [1]);
+assert.deepEqual(closedDays('화-토 11:00~19:00'), [0, 1]);
+assert.deepEqual(closedDays('화-금 10:00~20:00 / 토·일 10:00~18:00'), [1]);
+assert.deepEqual(closedDays('화-목 10:00~19:00 금-토 10:00~20:00'), [0, 1]);
+assert.deepEqual(closedDays('매주 수요일 17:00~18:00 / 18:00~19:00'), [0, 1, 2, 4, 5, 6]);
+assert.deepEqual(closedDays('월-금,일 9:30~17:30 (입장 마감 17:00) 토 9:30~21:00'), []);
+assert.deepEqual(closedDays('월-금 10:00~17:00 / 주말, 공휴일 휴관'), [0, 6]);
+assert.deepEqual(closedDays('매일 18:00~23:00'), []);
+assert.deepEqual(closedDays('09:00 ~ 18:00 (화요일 휴관)'), [2]);
+assert.deepEqual(closedDays('13:00~19:00 (매주 일-월 휴관)'), [0, 1]);
+assert.deepEqual(closedDays('10:00~18:00'), []);
+assert.deepEqual(closedDays('화-일요일 10:00~17:00 ※ 월요일, 1월 1일, 설날과 추석 당일 휴관'), [1]);
+assert.deepEqual(closedDays('화 - 일 10:00~18:00 ※월요일 휴관, 금요일 21:00 까지 야간개관'), [1]);
+assert.deepEqual(closedDays('18:00~22:00 / 금·토 12.24.(목)은 23시까지 연장운영'), []);
+assert.deepEqual(closedDays('화-일요일 9:00~18:00 *17:30 입장마감 / 휴관일: 월요일, 1월 1일'), [1]);
+assert.equal(reallyFree({ IS_FREE: '무료', USE_FEE: '재료비 5,000원' }), false);
+assert.equal(reallyFree({ IS_FREE: '무료', USE_FEE: 'null' }), true);
+assert.equal(reallyFree({ IS_FREE: '유료', USE_FEE: '' }), false);
+assert.equal(parseRows('{result:"ok",list:[{TITLE:"가, 나:\\"다\\"",IS_FREE:"무료"},]}')[0].TITLE, '가, 나:"다"');
+assert.equal(seoulDate(new Date('2026-12-23T15:30:00Z')), '2026-12-24');
+assert.deepEqual(point({ LAT: '126.97', LOT: '37.57' }), { lat: 37.57, lon: 126.97 });
+assert.deepEqual(point({ LAT: 'null', LOT: '' }), {});
+assert.equal(shortName('[한성백제박물관] 2026 선사고대기획전 개막 특별 공연'), '2026 선사고대기획전 개막 특별 공연');
+assert.equal(shortName('[구립증산도서관] 온라인 북큐레이션 [어른이를 위한 그림책] 12월 : 지금, 행복한가요? 함께 읽어요'), '어른이를 위한 그림책');
+assert.equal(shortName('한국 근현대 미술거장 특별전 [100년의 울림]'), '한국 근현대 미술거장 특별전 [100년의 울림]');
+assert.equal(shortName('[서울시립 미술아카이브] [오윤]'), '오윤');
+assert.equal(shortPlace('상설전시실 2존 내 기획전시실 앞', '[한성백제박물관] 공연'), '한성백제박물관');
+assert.equal(shortPlace('서울새활용플라자 1층 새활용하우스', '[서울디자인재단] 전시'), '서울새활용플라자');
+assert.equal(shortPlace('동대문디자인플라자(DDP) 뮤지엄 3층 갤러리', '[서울시립과학관] 특별전'), '동대문디자인플라자 뮤지엄');
+assert.equal(shortPlace('화~일 10:00~22:00', '[서울문화예술교육센터 은평] 전시'), '서울문화예술교육센터 은평');
+assert.equal(shortPlace('DDP 어울림광장, 팔거리', 'DDP 버스킹'), 'DDP 어울림광장');
+assert.deepEqual(marketDays('4일+9일'), [4, 9]);
+assert.deepEqual(marketDays('5일+10일'), [5, 10]);
+assert.deepEqual(marketDays('매일'), []);
+assert.equal(sidoOf('전남광주통합특별시 화순군 능주면'), '전남광주');
+assert.equal(sidoOf('경상남도 밀양시'), '경남');
+const jang = { MRKT_NM: '덕하시장(덕하공설시장)', MRKT_TYPE: '상설장+5일장', MRKT_ESTBL_CYCLE: '2일+7일', RDNMADR: '울산광역시 울주군 청량읍 1', LATITUDE: '0', LONGITUDE: '0' };
+assert.equal(toMarket(jang).name, '덕하시장');
+assert.equal(toMarket(jang).lat, undefined);
+assert.equal(toMarket({ ...jang, MRKT_ESTBL_CYCLE: '매일' }), null);
+assert.equal(toFestival({ FSTVL_NM: '일년 내내', FSTVL_START_DATE: '2026-01-01', FSTVL_END_DATE: '2026-12-31' }), null);
+assert.equal(toShow({ EVENT_NM: '공연', CHRGE_INFO: '유료', EVENT_START_DATE: '2026-12-26', EVENT_END_DATE: '2026-12-26' }), null);
+const [it] = parseItems('<items><item><seq>9</seq><title><![CDATA[[부산] 가 &amp; 나]]></title><startDate>20261220</startDate><endDate>20261231</endDate><price>전석 무료</price><area>부산</area><placeAddr>부산광역시 중구 1</placeAddr><gpsX>129.03</gpsX><gpsY>35.1</gpsY></item></items>');
+{ // 한 이름만 통하는 서버에서도 모든 쪽을 읽는다
+  const all = Array.from({ length: 35 }, (_, i) => i);
+  const ask = async (p) => { const n = +(p.pageNo ?? 1); return `<totalCount>35</totalCount>${all.slice((n - 1) * 10, n * 10).map((i) => `<item><seq>${i}</seq></item>`).join('')}`; };
+  assert.equal((await listAll(ask)).size, 35);
+}
+assert.deepEqual([toCulture(it).name, toCulture(it).sido, toCulture(it).gu, toCulture(it).ends, toCulture(it).lat], ['가 & 나', '부산', '중구', '2026-12-31', 35.1]);
+assert.equal(isFree('성인 무료, 재료비 5,000원'), false);
+assert.equal(isFree(''), false);
+assert.equal(tidyKey(' ab%2Fc%3D%3D\r\n'), 'ab/c==');
+// 날씨
+assert.deepEqual(toGrid(37.5665, 126.978), [60, 127]);
+assert.deepEqual(toGrid(35.1796, 129.0756), [98, 76]);
+assert.deepEqual([skyCode('1', '0'), skyCode('1', '3'), skyCode('4', '0')], ['S', 'N', 'O']);
+assert.deepEqual(baseTime(new Date('2026-12-22T16:30:00Z')), { date: '20261222', time: '2300' });
+assert.deepEqual(baseTime(new Date('2026-12-23T03:00:00Z')), { date: '20261223', time: '1100' });
+assert.deepEqual(toHours([{ category: 'SKY', fcstDate: '20261223', fcstTime: '1200', fcstValue: '1' }, { category: 'PTY', fcstDate: '20261223', fcstTime: '1200', fcstValue: '0' }]), { 2026122312: 'S' });
+assert.equal(toAreas([{ sido: '서울', gu: '중구', lat: 1, lon: 2 }, { sido: '서울', city: '중구', lat: 3, lon: 4 }]).length, 1);
+// 누구와
+const ev = (o) => whoWith({ title: '', who: '누구나', place: '', spot: '', kind: '전시/미술', ...o });
+assert.ok(!ev({ title: '한강 나이트 사우나', who: '만 14세 이상', kind: '축제' }).includes('kid'));
+assert.ok(!ev({ title: '어린이 이해하기', who: '성인' }).includes('kid'));
+assert.ok(ev({ title: '나무의 비밀', who: '성인 보호자를 동반한 연나이 3~9세 어린이' }).includes('kid'));
+assert.deepEqual(ev({ title: '온라인 전시', place: '온라인' }), []);
+assert.ok(ev({ title: '개인전' }).includes('couple'));
+// 장날 계산
+assert.equal(marketOn([5, 10], '2026-12-30'), 'yes');
+assert.equal(marketOn([5, 10], '2026-12-31'), 'no');
+assert.equal(marketOn([1, 6], '2026-12-31'), 'maybe');
+assert.equal(marketOn([4], '2026-12-24'), 'yes');
+assert.equal(marketOn([4], '2026-12-29'), 'no');
+assert.deepEqual(nextMarketDays([1, 6], '2026-12-27', 2), ['2027-01-01', '2027-01-06']);
+assert.deepEqual(nextMarketDays([5, 10], '2027-02-26', 2), ['2027-03-05', '2027-03-10']);
+assert.deepEqual(nextMarketDays([3, 8], '2026-12-23', 1), ['2026-12-23']);
+// 네이버 지도 주소
+{ // 확인한 축제만 날짜를 믿는다
+  const f = (title) => ({ title, starts: '2026-12-31', link: 'x' });
+  const known = { 가: { checked: '2026-12-23', starts: '2026-12-30' }, 나: { checked: '2026-12-23', cancelled: true }, 라: { checked: '2025-12-23' } };
+  assert.deepEqual(applyChecked(['가', '나', '다', '라'].map(f), known).map((e) => [e.title, e.sure, e.starts]), [['가', true, '2026-12-30'], ['다', false, '2026-12-31'], ['라', false, '2026-12-31']]);
+  assert.ok(canAsk({ phone: '02' }) && !canAsk({ link: '', phone: '' }));
+}
+{ // 시장 찾기
+  const l = [['모란민속5일장', '경기', '성남시'], ['화천전통시장', '강원', '화천군'], ['장흥토요시장', '전남광주', '장흥군'], ['성남중앙시장', '경기', '성남시']].map(([name, sido, city]) => ({ id: name, name, sido, city, addr: `${sido} ${city} 1` }));
+  const f = (x) => findMarkets(l, x).map((m) => m.name);
+  for (const x of ['모란', '모란장', '모란시장', '모란 오일장', 'ㅁㄹ']) assert.equal(f(x)[0], '모란민속5일장', x);
+  assert.deepEqual(f('성남'), ['성남중앙시장', '모란민속5일장']);
+  assert.deepEqual(f('경기 모란'), ['모란민속5일장']);
+  assert.deepEqual(f('장흥'), ['장흥토요시장']);
+  assert.deepEqual([f('없는곳'), f(' ')], [[], []]);
+}
+{ // 정렬
+  const l = [{ id: 'a', sido: '서울', gu: '중구', lat: 37.5, lon: 127, added: '2026-12-01' }, { id: 'b', sido: '서울', gu: '강동구', lat: 37.6, lon: 127.2, added: '2026-12-20' }, { id: 'c', sido: '부산', gu: '중구', lat: 35.1, lon: 129, added: '2026-12-10', sure: false }];
+  const ids = (s) => order(l, { here: null, region: '', gu: '', sort: 'end', areas: [{ sido: '서울', name: '강동구', lat: 37.6, lon: 127.2 }], ...s }).map((x) => x.id).join('');
+  assert.equal(ids({}), 'abc');
+  assert.equal(ids({ sort: 'new' }), 'bac'); // 날짜를 확인하지 못한 것은 늘 맨 뒤
+  assert.equal(ids({ sort: 'near', here: { lat: 37.61, lon: 127.21 } }), 'bac');
+  assert.equal(ids({ sort: 'near', region: '서울', gu: '' }), 'ba');
+}
+assert.equal(naverMap({ name: '조종시장', query: '경기도 가평군', lat: 37.8, lon: 127.3 }).app,
+  'nmap://place?lat=37.8&lng=127.3&name=%EC%A1%B0%EC%A2%85%EC%8B%9C%EC%9E%A5&appname=com.todayfree.app');
+assert.ok(naverMap({ name: '가', query: '나 다' }).app.startsWith('nmap://search?query=%EB%82%98%20%EB%8B%A4&'));
+assert.equal(mapQuery({ gu: '중구', spot: '서울영화센터 x 럭키비디오스토어', place: '' }), '서울영화센터');
+assert.equal(mapQuery({ gu: '종로구', place: '상촌재' }), '종로구 상촌재');
+assert.equal(mapQuery({ gu: '강남구', place: '서울시 강남구 가로수길 70-3' }), '서울시 강남구 가로수길 70-3');
+assert.equal(mapQuery({ gu: '파주시', addr: '경기도 파주시 경의로 1151', place: '운정호수공원' }), '경기도 파주시 경의로 1151');
+assert.ok(hasPlace({ place: '상촌재' }) && !hasPlace({ place: '온라인 접수' }) && !hasPlace({ place: '공연별 상이' }));
+assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.com/p/search/a%2Fb%3F');
+console.log('통과');
