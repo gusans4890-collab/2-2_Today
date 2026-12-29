@@ -106,7 +106,7 @@ export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEv
   const wed = nextWednesday(now.today);
   // 포스터의 높이를 남는 자리에 맞춘다. 어느 휴대폰에서도 스크롤도 빈 곳도 생기지 않는다.
   const [ph, setPh] = useState(180);
-  const fit = useCallback((h: number) => { if (Math.abs(h) > 1) setPh((x) => Math.max(92, Math.min(380, x + h))); }, []);
+  const fit = useCallback((h: number) => { if (Math.abs(h) > 1) setPh((x) => Math.max(92, Math.min(480, x + h))); }, []);
   return (
     <Screen id="today" top={top} small="오늘의 공짜" plain spare={fit}>
       <View style={[s.field, { paddingTop: top + 10, marginTop: -(top + 12), backgroundColor: t.brand }]}>
@@ -121,7 +121,7 @@ export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEv
           <View style={s.heads}>{([['events', '행사'], ['shows', '공연']] as const).map(([k, l]) => { const on = row === k; return <Press key={k} role="tab" selected={on} label={`무료 ${l}`} onPress={() => { tick(); setRow(k); }} style={[s.headTab, { backgroundColor: on ? t.ink : t.bg }]}><T as="small" style={{ fontWeight: '700', color: on ? t.bg : t.ink }}>{`무료 ${l}`}</T></Press>; })}</View>
           <Press label={row === 'events' ? '무료 행사 모두 보기' : '무료 공연 모두 보기'} onPress={() => { if (row === 'events') return go('전체'); setDay(''); app.setUntil(plusDays(now.today, 30)); app.setShowCat('전체'); app.setShowPrice('free'); goShows(); }} style={[s.all, { backgroundColor: t.bg }]}><T as="small" style={{ fontWeight: '700' }}>모두 보기</T><Icon name="next" size={16} color={t.ink} /></Press>
         </View>
-        {list.length ? <Rail key={row} gap={12}>{list.map((e) => <PosterCard key={e.id} e={e} w={Math.round(Math.min(ph * 0.82, 230))} h={ph} plate />)}</Rail> : <View style={{ height: ph + 48 }}><Empty title={row === 'events' ? '오늘은 무료 행사가 없어요' : '예정된 무료 공연이 없어요'} text="모두 보기에서 다른 날을 골라 보세요." /></View>}
+        {list.length ? <Rail key={row} gap={12}>{list.map((e) => <PosterCard key={e.id} e={e} w={Math.round(Math.min(ph * 0.78, 310))} h={ph} plate />)}</Rail> : <View style={{ height: ph + 48 }}><Empty title={row === 'events' ? '오늘은 무료 행사가 없어요' : '예정된 무료 공연이 없어요'} text="모두 보기에서 다른 날을 골라 보세요." /></View>}
       </View>
       {offline && <Foot>연결이 끊겨 저장된 목록을 보여 드리고 있어요.</Foot>}
       <View style={s.tiles}>
