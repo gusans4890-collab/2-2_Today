@@ -49,9 +49,9 @@ function useStore(open: (p: Page) => void) {
   const [wide, setWide] = useState(false);
   const [cat, setCat] = useState('전체');
   const [showCat, setShowCat] = useState('전체');
-  // 행사는 무료부터, 공연은 유료까지 다 보여 준다.
+  // 언제나 무료부터 보여 주고, 유료는 따로 모아 둔다.
   const [price, setPrice] = useState<Price>('free');
-  const [showPrice, setShowPrice] = useState<Price>('all');
+  const [showPrice, setShowPrice] = useState<Price>('free');
   const [sort, setSort] = useText<Sort>('sort', 'end');
   const [mode, setMode] = useText<Mode>('mode', 'auto');
   // 위치는 메모리에만 두고 저장하거나 보내지 않는다.

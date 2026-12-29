@@ -14,13 +14,14 @@ const OFF: Record<string, string> = holidays;
 export const weekdayOf = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
 export const dayName = (d: string) => `${shortDate(d)} ${WEEK[weekdayOf(d)]}요일`;
 const monthAfter = (m: string, k: number) => { const n = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + k; return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`; };
-/** 한 달을 일요일부터 이레씩. 달 밖은 빈칸이다. */
-export function weeksOf(month: string): (string | null)[][] {
-  const first = `${month}-01`;
-  const days = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate();
-  const cells: (string | null)[] = [...Array(weekdayOf(first)).fill(null), ...Array.from({ length: days }, (_, i) => plusDays(first, i))];
-  while (cells.length % 7) cells.push(null);
-  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+/** 펼친 달력의 줄. 다 지난 주는 빼고 그 달 끝까지, 짧으면 다음 달로 이어서 적어도 다섯 줄을 보여 준다. */
+export function weeksOf(month: string, today: string, last: string): string[][] {
+  const first = `${month}-01` > today ? `${month}-01` : today;
+  const start = plusDays(first, -weekdayOf(first));
+  const end = plusDays(`${monthAfter(month, 1)}-01`, -1);
+  const rows: string[][] = [];
+  for (let d = start; d <= last && (rows.length < 5 || d <= end); d = plusDays(d, 7)) rows.push(Array.from({ length: 7 }, (_, i) => plusDays(d, i)));
+  return rows;
 }
 
 const Day = memo(function Day({ d, on, now, off, count, pick }: { d: string; on: boolean; now: boolean; off: boolean; count: number; pick: (d: string) => void }) {
@@ -30,7 +31,7 @@ const Day = memo(function Day({ d, on, now, off, count, pick }: { d: string; on:
   return (
     <Press role="radio" checked={on} disabled={off} scale={0.9} label={`${dayName(d)}${now ? ' 오늘' : ''}${name ? ` ${name}` : ''}${off ? '' : ` ${count}개`}`} onPress={() => { tick(); pick(d); }} style={s.day}>
       <View style={[s.dot, on && { backgroundColor: t.ink }, now && !on && { borderWidth: 2, borderColor: t.ink }]}><T as="row" maxFontSizeMultiplier={1.1} style={{ color, lineHeight: 22 }}>{`${+d.slice(8)}`}</T></View>
-      <T as="tiny" numberOfLines={1} maxFontSizeMultiplier={1} style={{ color: name && !off ? color === t.bg ? t.ink : color : t.sub }}>{off ? ' ' : name ? name.replace(' 연휴', '').replace('새해 첫날', '새해').slice(0, 5) : now ? '오늘' : count ? `${count}` : ' '}</T>
+      <T as="tiny" numberOfLines={1} maxFontSizeMultiplier={1} style={{ color: name && !off ? color === t.bg ? t.ink : color : t.sub }}>{off ? (d.endsWith('-01') ? `${+d.slice(5, 7)}월` : ' ') : name ? name.replace(' 연휴', '').replace('새해 첫날', '새해').slice(0, 5) : now ? '오늘' : d.endsWith('-01') ? `${+d.slice(5, 7)}월` : count ? `${count}` : ' '}</T>
     </Press>
   );
 });
@@ -41,8 +42,8 @@ export function Calendar({ value, onChange, last, count }: { value: string; onCh
   const { now, wide, setWide } = useApp();
   const today = now.today, month = value.slice(0, 7);
   const week = Array.from({ length: 7 }, (_, i) => plusDays(value, i - weekdayOf(value)));
-  const rows = wide ? weeksOf(month).filter((r) => r.some((d) => !!d && d >= today)) : [week];
-  const counts = useMemo(() => Object.fromEntries(rows.flat().filter((d): d is string => !!d && d >= today && d <= last).map((d) => [d, count(d)])), [wide, wide ? month : week[0], today, last, count]);
+  const rows = wide ? weeksOf(month, today, last) : [week];
+  const counts = useMemo(() => Object.fromEntries(rows.flat().filter((d) => d >= today && d <= last).map((d) => [d, count(d)])), [wide, wide ? month : week[0], today, last, count]);
   const clamp = (d: string) => (d < today ? today : d > last ? last : d);
   const step = (k: number) => { tick(); onChange(clamp(wide ? `${monthAfter(month, k)}-01` : plusDays(week[0], k * 7))); };
   const atStart = wide ? month <= today.slice(0, 7) : week[0] <= today;
@@ -67,13 +68,18 @@ export function Calendar({ value, onChange, last, count }: { value: string; onCh
       </View>
       <View style={s.row}>{[...WEEK].map((w, i) => <T key={w} as="tiny" style={[s.week, { fontSize: 13, lineHeight: 18, color: i === 0 ? (t.dark ? '#FF9C8F' : '#C2362B') : i === 6 ? (t.dark ? '#8FBAFF' : '#2A5FB4') : t.sub }]}>{w}</T>)}</View>
       <View {...pan.panHandlers}>
-        {rows.map((r, i) => <View key={i} style={s.row}>{r.map((d, k) => <View key={d ?? `x${k}`} style={s.cell}>{!!d && <Day d={d} on={d === value} now={d === today} off={d < today || d > last} count={counts[d] ?? 0} pick={onChange} />}</View>)}</View>)}
+        {rows.map((r, i) => <View key={i} style={s.row}>{r.map((d) => <View key={d} style={s.cell}><Day d={d} on={d === value} now={d === today} off={d < today || d > last} count={counts[d] ?? 0} pick={onChange} /></View>)}</View>)}
       </View>
+      <Press label={wide ? '달력 접기' : '달력 펼치기'} onPress={() => { tick(); setWide(!wide); }} style={s.fold}>
+        <T as="small" style={{ color: t.sub, fontWeight: '600' }}>{wide ? '접기' : '달력 펼치기'}</T>
+        <View style={{ transform: [{ rotate: wide ? '-90deg' : '90deg' }] }}><Icon name="next" size={13} color={t.sub} /></View>
+      </Press>
     </View>
   );
 }
 const s = StyleSheet.create({
   box: { marginHorizontal: EDGE, borderRadius: 24, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 6 },
+  fold: { flexDirection: 'row', gap: 5, height: 30, alignItems: 'center', justifyContent: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   arrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, borderRadius: 18, paddingHorizontal: 14 },

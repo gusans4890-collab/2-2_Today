@@ -1,4 +1,4 @@
-// 한눈에보는문화정보(한국문화정보원, 이용허락범위 제한 없음)에서 서울 밖의 행사를 모은다.
+// 한눈에보는문화정보(한국문화정보원, 이용허락범위 제한 없음)에서 전국의 행사와 공연을 모은다. 서울은 서울시 자료에 없는 것만 더한다.
 // 목록에는 요금이 없어 행사마다 상세를 한 번씩 읽고, 읽은 것은 저장해 다시 묻지 않는다.
 import { booking } from './book.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -9,8 +9,8 @@ const API = 'https://apis.data.go.kr/B553457/cultureinfo';
 const MAX_DETAILS = 2500; // 하루 한도 10,000번 안에서 여러 번 모을 수 있게 한다.
 const GAP = 1200;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const unescape = (s) => s.replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
-const plain = (s) => unescape(unescape(s ?? '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const unescape = (s) => s.replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&middot;/g, '·').replace(/&[lr]squo;/g, "'").replace(/&[lr]dquo;/g, '"').replace(/&amp;/g, '&');
+const plain = (s) => unescape(unescape(unescape(s ?? ''))).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 export const parseItems = (xml) => [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, body]) =>
   Object.fromEntries([...body.matchAll(/<(\w+)>([\s\S]*?)<\/\1>/g)].map(([, k, v]) => [k, plain(v)])));
 const one = (xml, tag) => plain(xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1]);
@@ -37,10 +37,11 @@ const ymd = (v) => (/^\d{8}$/.test(v ?? '') ? `${v.slice(0, 4)}-${v.slice(4, 6)}
 export const isFree = (price = '') => /무료/.test(price) && !/[1-9][\d,]*\s*(?:천|만)?\s*원|유료/.test(price);
 
 export function toCulture(d) {
+  d = { ...d, title: plain(d.title), place: plain(d.place), contents1: plain(d.contents1), price: plain(d.price) }; // 예전에 저장한 것에는 &middot; 같은 기호가 남아 있다.
   const addr = d.placeAddr ?? '';
   const lat = +d.gpsY, lon = +d.gpsX;
   const starts = ymd(d.startDate), ends = ymd(d.endDate);
-  if (!d.title || !starts || !ends || /온라인/.test(`${d.title} ${d.place ?? ''}`)) return null;
+  if (!d.title || !starts || !ends || /온라인|19금|새끼|씨발|섹스/.test(`${d.title} ${d.place ?? ''}`)) return null;
   return {
     id: `kcisa-${d.seq}`, title: d.title, name: d.title.replace(/^\[[^\]]+\]\s*(?=\S)/, ''), kind: d.realmName || '행사',
     sido: sidoOf(addr) || sidoOf(d.area ?? ''), gu: cityOf(addr) || (d.sigungu ?? ''), place: d.place ?? '', spot: (d.place ?? '').replace(/\([^)]*\)/g, '').trim(), addr,
@@ -87,7 +88,7 @@ export async function culture(key, file, today, until, { most = MAX_DETAILS, wai
     console.error(`[전국 행사] ${e.message} - 받아 둔 ${kept.length}건을 씁니다`);
     return kept;
   }
-  const want = [...list.values()].filter((x) => x.seq && !/서울/.test(x.area ?? ''));
+  const want = [...list.values()].filter((x) => x.seq);
   // 예전에 저장한 것에는 사진 주소가 없어 목록에 있는 것을 채운다.
   for (const x of want) if (cache[x.seq] && x.thumbnail) cache[x.seq].thumbnail ||= x.thumbnail;
   const todo = want.filter((x) => !cache[x.seq]).slice(0, most);

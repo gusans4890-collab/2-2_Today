@@ -162,7 +162,7 @@ assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.co
   assert.equal(cost('전석3만원 (성동구민 1만5천원)', false).cost, '30,000원');
   assert.equal(cost('전석 50,000원 학생, 장애인 할인 30%', false).cost, '50,000원');
   assert.equal(cost('관람료 선택제 1천원 3천원', false).cost, '1,000원부터');
-  assert.equal(cost('', false).cost, '유료');
+  assert.equal(cost('', false).cost, '요금 확인');
   assert.ok(ev({ title: '프린세스 캐치! 티니핑 뮤지컬', kind: '뮤지컬/오페라' }).includes('kid'));
 }
 { // 토스에서 공유한 주소
@@ -181,5 +181,18 @@ assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.co
   assert.equal(booking('https://www.sdfac.or.kr/kor/plan_view.do?p_idx=1&_csrf=abc').book, 'https://www.sdfac.or.kr/kor/plan_view.do?p_idx=1');
   assert.equal(booking('https://www.gdfac.or.kr/product/ko/performance/258550').bookAt, 'page');
   for (const x of ['', '-', 'https://www.instagram.com/amdaco/', 'https://www.seoulphil.or.kr/perf/list', 'https://a.kr/', 'javascript:alert(1)']) assert.deepEqual(booking(x), {});
+}
+{
+  const { cost } = await import('./cost.mjs');
+  assert.equal(cost('3,000~5,000원').cost, '3,000원부터');
+  assert.equal(cost('12만원').cost, '120,000원');
+  for (const x of ['', '홈페이지 참고', '상이']) assert.equal(cost(x).cost, '요금 확인');
+  assert.equal(cost('유료').cost, '유료');
+}
+{
+  const { fixKnown } = await import('./checked.mjs');
+  const k = { '2026년 제8회 가나 축제': { checked: '2026-12-23', name: '가나 정원', fee: '무료' }, '다 축제': { checked: '2026-12-23', cancelled: true } };
+  const l = fixKnown(['가나 축제', '다 축제', '라 축제'].map((title) => ({ title, name: title, starts: '2026-12-01', sure: true })), k);
+  assert.deepEqual(l.map((e) => [e.name, e.sure]), [['가나 정원', true], ['라 축제', true]]);
 }
 console.log('통과');

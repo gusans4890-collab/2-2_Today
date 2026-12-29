@@ -6,7 +6,7 @@ import { marketOn, nextMarketDays } from './market';
 import type { FreeEvent } from './feed';
 import { hasPlace, mapQuery } from './naver';
 import { BrandRow, brandLeft, eventLeft, marketNext, openLink, openMap, sourceOf } from './rows';
-import { pickEvents } from './screens';
+import { pickEvents, useCoupons } from './screens';
 import { Cost, EventCard, isShow, Poster } from './card';
 import { nextWednesday } from './culture-day';
 import type { Sort } from './order';
@@ -19,9 +19,11 @@ const WEEK = '일월화수목금토';
 
 export function Standing() {
   const { feed, now, mine, region } = useApp();
+  const coupons = useCoupons();
   const list = feed!.brands.filter((b) => isStanding(b, now) && brandState(b, now) !== 'over' && (b.area === '전국' || !region || b.area === region) && (!mine.length || canGet(b, mine)));
   return (
     <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+      {!!coupons.length && <><Head tight text="지금 챙길 쿠폰" />{coupons.map((b) => <BrandRow key={b.id} b={b} />)}</>}
       {!!list.length && <><Head text="회원이면 받아요" />{list.map((b) => <BrandRow key={b.id} b={b} />)}</>}
       <Head text="요일마다 무료로 들어가요" />
       {feed!.weekly.map((w) => (
@@ -52,13 +54,11 @@ export function Wed() {
   );
 }
 
-const PRICES = [['all', '모두'], ['free', '무료만'], ['paid', '유료만']] as const;
 const PEOPLE = [['all', '상관없어요'], ['family', '가족'], ['couple', '커플'], ['parents', '부모님']] as const;
 /** 지역, 함께 갈 사람, 순서를 한 곳에서 고른다. */
 export function Filter({ of, close }: { of: 'events' | 'shows' | 'markets'; close: () => void }) {
   const app = useApp();
   const { feed, region, gu, here } = app;
-  const [price, setPrice] = of === 'shows' ? [app.showPrice, app.setShowPrice] : [app.price, app.setPrice];
   const src: { sido: string; gu?: string; city?: string }[] = of !== 'markets' ? feed!.events : [...feed!.markets];
   const gus = region ? [...new Set(src.filter((x) => x.sido === region).map((x) => x.gu ?? x.city ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko')) : [];
   const count = of !== 'markets' ? pickEvents(app, { shows: of === 'shows' }).length : sorted(feed!.markets, app).length;
@@ -76,7 +76,6 @@ export function Filter({ of, close }: { of: 'events' | 'shows' | 'markets'; clos
         <View style={s.gap} />
         <Choices items={['전국', ...REGIONS]} value={here ? '' : region || '전국'} onChange={(r) => app.setRegion(r === '전국' ? '' : r)} />
         {gus.length > 1 && !here && <><Head text={`${region} 어디쯤이에요?`} /><Choices items={['전체', ...gus]} value={gu || '전체'} onChange={(g) => app.setGu(g === '전체' ? '' : g)} /></>}
-        {of !== 'markets' && <><Head text="요금은요?" /><Choices items={PRICES.map(([, l]) => l)} value={PRICES.find(([k]) => k === price)![1]} onChange={(l) => setPrice(PRICES.find(([, x]) => x === l)![0])} /></>}
         {of !== 'markets' && <><Head text="누구와 가요?" /><Choices items={PEOPLE.map(([, l]) => l)} value={PEOPLE.find(([k]) => k === app.who)?.[1] ?? '상관없어요'} onChange={(l) => app.setWho(PEOPLE.find(([, x]) => x === l)![0])} /></>}
         {!here && <><Head text="어떤 순서로 볼까요?" /><Choices items={sorts.map(([, l]) => l)} value={sorts.find(([k]) => k === app.sort)?.[1] ?? sorts[0][1]} onChange={(l) => app.setSort(sorts.find(([, x]) => x === l)![0])} /></>}
       </ScrollView>

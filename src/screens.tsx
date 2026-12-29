@@ -68,44 +68,33 @@ const Empty = ({ title, text }: { title: string; text: string }) => (
 /** 현위치를 켜고, 위치를 쓸 수 없으면 지역 고르기를 연다. */
 export const useHere = (of: 'events' | 'markets') => { const a = useApp(); return async () => { if (!(await a.locate())) a.open({ kind: 'filter', of }); }; };
 
-/** 옆으로 넘기는 쿠폰 한 장. 가운데 점선과 양옆 홈이 이 앱의 모양이다. */
-function Coupon({ b, tight }: { b: Brand; tight?: boolean }) {
-  const t = useTheme();
-  const { now, open } = useApp();
-  const left = brandLeft(b, now);
-  return (
-    <Press onPress={() => open({ kind: 'brand', id: b.id })} label={`${b.brand} ${b.title}, ${left}`} style={[s.coupon, tight && { height: 100, marginTop: 8 }, { backgroundColor: t.raised }]}>
-      <View style={s.couponText}>
-        <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>{b.brand}</Sub>
-        <T as="row" numberOfLines={2} style={{ fontWeight: '700' }}>{b.title}</T>
-        <T as="small" style={{ color: isUrgent(left) ? t.hot : t.sub, fontWeight: '700' }}>{left}</T>
-      </View>
-      <View style={[s.dash, { borderColor: t.line }]} />
-      <View style={s.couponArt}><Art name={brandArt(b.icon, b.title)} size={62} /></View>
-      <View style={[s.notch, { top: -9, backgroundColor: t.brand }]} /><View style={[s.notch, { bottom: -9, backgroundColor: t.brand }]} />
-    </Press>
-  );
-}
 const SeeAll = ({ text, label, onPress }: { text: string; label: string; onPress: () => void }) => (
   <View style={s.sec}><T as="row" style={{ fontWeight: '700', fontSize: 18 }} accessibilityRole="header">{text}</T><Press label={label} onPress={onPress} style={s.all}><Sub>모두 보기</Sub><Next /></Press></View>
 );
-/** 첫 화면. 살구색 바탕에 쿠폰을 놓고, 아래에 오늘 갈 곳을 모아 한 화면에 담는다. */
-export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEvents: () => void; goShows: () => void; goMarkets: () => void }) {
-  const t = useTheme();
-  const app = useApp();
-  const { feed, now, mine, got, region, offline, open, setDay, setCat, setWho } = app;
+/** 지금 받을 수 있거나 곧 열리는 쿠폰. 새로 나왔거나 곧 끝나는 것이 먼저다. */
+export function useCoupons() {
+  const { feed, now, mine, got, region } = useApp();
   const all = feed!.brands.filter((b) => b.area === '전국' || !region || b.area === region);
   const live = (mine.length ? all.filter((b) => canGet(b, mine)) : all).filter((b) => !got.includes(b.id) && !isStanding(b, now));
   const openNow = live.filter((b) => brandState(b, now) === 'open').sort((a, b) => (a.ends || '9').localeCompare(b.ends || '9'));
   const fresh = openNow.filter((b) => isNew(b, now) || isEnding(b, now));
-  const coupons = [...fresh, ...openNow.filter((b) => !fresh.includes(b)), ...live.filter((b) => brandState(b, now) === 'soon').sort((a, b) => a.starts.localeCompare(b.starts))];
+  return [...fresh, ...openNow.filter((b) => !fresh.includes(b)), ...live.filter((b) => brandState(b, now) === 'soon').sort((a, b) => a.starts.localeCompare(b.starts))];
+}
+/** 첫 화면. 맨 위에 오늘 갈 수 있는 무료 행사와 공연을 크게 놓고, 나머지는 한 줄씩만 둔다. */
+export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEvents: () => void; goShows: () => void; goMarkets: () => void }) {
+  const t = useTheme();
+  const app = useApp();
+  const { feed, now, offline, open, setDay, setCat, setWho } = app;
+  const coupons = useCoupons(), coupon = coupons[0];
   const { place, sky } = placeAndSky(app);
   const today = sorted([...feed!.events, ...feed!.festivals].filter((e) => e.free && !isShow(e) && eventToday(e, now)), app, app.here ? 'near' : 'end');
   // 포스터가 있고 다 함께 가기 좋은 것부터 보여 준다.
   const posters = [...today].sort((a, b) => +!!(b.img && b.withs?.length) - +!!(a.img && a.withs?.length)).slice(0, 10);
   // 무료 공연은 날마다 있지 않아 곧 하는 것까지 이어서 보여 준다.
-  const plays = [...feed!.events].filter((e) => e.free && isShow(e) && e.ends >= now.today).sort((a, b) => +eventToday(b, now) - +eventToday(a, now) || a.starts.localeCompare(b.starts)).slice(0, 10);
+  const plays = [...feed!.events].filter((e) => e.free && isShow(e) && e.ends >= now.today).sort((a, b) => +eventToday(b, now) - +eventToday(a, now) || a.starts.localeCompare(b.starts));
   const [row, setRow] = useState<'events' | 'shows'>('events');
+  const todayAll = today.length + plays.filter((e) => eventToday(e, now)).length;
+  const list = (row === 'events' ? posters : plays).slice(0, 10);
   const season = pickEvents(app, { cat: '연말연시', price: 'free' }).length;
   const locate = useHere('events');
   const go = (cat: string) => { setDay(''); setWho('all'); setCat(cat); app.setPrice('free'); goEvents(); };
@@ -121,33 +110,36 @@ export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEv
             <Icon name="pin" size={15} color={t.ink} /><T as="small" style={{ fontWeight: '700' }}>{[place || '현위치', sky].filter(Boolean).join(' ')}</T>
           </Press>
         </View>
-        <T as="title" accessibilityRole="header" style={s.title}>{coupons.length ? `오늘 담을 공짜 ${coupons.length}개` : '오늘은 새 쿠폰이 없어요'}</T>
-        {coupons.length ? <Rail gap={10}>{coupons.map((b) => <Coupon key={b.id} b={b} tight={tight} />)}</Rail> : <T style={s.pad}>새 혜택이 확인되면 여기에 가장 먼저 올라와요.</T>}
+        <T as="title" accessibilityRole="header" style={s.title}>{`오늘 갈 수 있는 공짜 ${todayAll}곳`}</T>
+        <View style={s.sec}>
+          <View style={s.heads}>{([['events', '행사'], ['shows', '공연']] as const).map(([k, l]) => { const on = row === k; return <Press key={k} role="tab" selected={on} label={`무료 ${l}`} onPress={() => { tick(); setRow(k); }} style={[s.headTab, { backgroundColor: on ? t.ink : t.brandSoft }]}><T as="small" style={{ fontWeight: '700', color: on ? t.bg : t.ink }}>{`무료 ${l}`}</T></Press>; })}</View>
+          <Press label={row === 'events' ? '무료 행사 모두 보기' : '무료 공연 모두 보기'} onPress={() => { if (row === 'events') return go('전체'); setDay(''); setWho('all'); app.setShowCat('전체'); app.setShowPrice('free'); goShows(); }} style={s.all}><T as="small" style={{ fontWeight: '600' }}>모두 보기</T><Icon name="next" size={16} color={t.ink} /></Press>
+        </View>
+        {list.length ? <Rail key={row} gap={12}>{list.map((e) => <PosterCard key={e.id} e={e} w={140} h={tight ? 172 : 190} />)}</Rail> : <View style={{ height: tight ? 220 : 238 }}><Empty title={row === 'events' ? '오늘은 무료 행사가 없어요' : '예정된 무료 공연이 없어요'} text="모두 보기에서 다른 날을 골라 보세요." /></View>}
       </View>
       {!!app.whereMsg && <Foot>{app.whereMsg}</Foot>}
       {offline && <Foot>연결이 끊겨 저장된 목록을 보여 드리고 있어요.</Foot>}
-      <View style={[s.sec, tight && { marginTop: 8, marginBottom: 2 }]}>
-        <View style={s.heads}>{([['events', '무료 행사'], ['shows', '무료 공연']] as const).map(([k, l]) => <Press key={k} role="tab" selected={row === k} label={l} onPress={() => { tick(); setRow(k); }} style={s.headTab}><T as="row" style={{ fontSize: 18, fontWeight: '700', color: row === k ? t.ink : t.mute }}>{l}</T></Press>)}</View>
-        <Press label={row === 'events' ? '무료 행사 모두 보기' : '무료 공연 모두 보기'} onPress={() => { if (row === 'events') return go('전체'); setDay(''); setWho('all'); app.setShowCat('전체'); app.setShowPrice('free'); goShows(); }} style={s.all}><Sub>모두 보기</Sub><Next /></Press>
-      </View>
-      {(row === 'events' ? posters : plays).length ? <Rail key={row} gap={12}>{(row === 'events' ? posters : plays).map((e) => <PosterCard key={e.id} e={e} h={tight ? 116 : 146} />)}</Rail> : <View style={{ height: tight ? 164 : 194 }}><Empty title={row === 'events' ? '오늘은 무료 행사가 없어요' : '예정된 무료 공연이 없어요'} text="모두 보기에서 다른 날을 골라 보세요." /></View>}
       <View style={[s.tiles, tight && { marginTop: 10 }]}>
         <Tile art="kid" title="아이와" onPress={() => go('아이와')} />
         {season >= 3 ? <Tile art="party" title="연말연시" onPress={() => go('연말연시')} /> : <Tile art="party" title="축제" onPress={() => go('축제')} />}
         <Tile art="market" title="오늘 장날" onPress={goMarkets} />
-        <Tile art="card" title="늘 있는 혜택" onPress={() => open({ kind: 'standing' })} />
       </View>
-      <View style={s.pad}><Press onPress={() => open({ kind: 'wed' })} label="문화가 있는 날 혜택 보기" style={[s.wed, { backgroundColor: t.tint }]}>
-        <Art name="ticket" size={46} />
-        <View style={s.fill}>
-          <T as="row" style={{ fontWeight: '700' }}>{`${wed.date === now.today ? '오늘은' : wed.date === plusDays(now.today, 1) ? '내일은' : `${shortDate(wed.date)}은`} 문화가 있는 날`}</T>
-          <Sub numberOfLines={1}>{'덕수궁, 창경궁, 조선왕릉이 무료예요'}</Sub>
-        </View>
-        <Next />
-      </Press></View>
+      <Line art="museum" title={`${wed.date === now.today ? '오늘은' : wed.date === plusDays(now.today, 1) ? '내일은' : `${shortDate(wed.date)}은`} 문화가 있는 날`} sub="덕수궁, 창경궁, 조선왕릉이 무료예요" onPress={() => open({ kind: 'wed' })} />
+      <Line art={coupon ? brandArt(coupon.icon, coupon.title) : 'card'} title={coupon ? `${coupon.brand} ${coupon.title}` : '쿠폰과 혜택'} sub={coupon ? `${brandLeft(coupon, now)}${coupons.length > 1 ? ` · 쿠폰 ${coupons.length - 1}개 더 있어요` : ''}` : '회원이면 받는 것과 요일마다 무료인 곳'} onPress={() => open({ kind: 'standing' })} />
     </Screen>
   );
 }
+/** 첫 화면 아래의 한 줄 안내 */
+const Line = ({ art, title, sub, onPress }: { art: ArtName; title: string; sub: string; onPress: () => void }) => {
+  const t = useTheme();
+  return (
+    <View style={s.pad}><Press onPress={onPress} label={`${title}, ${sub}`} style={[s.lineCard, { backgroundColor: t.card }]}>
+      <Art name={art} size={40} />
+      <View style={s.fill}><T as="row" numberOfLines={1} style={{ fontWeight: '700' }}>{title}</T><Sub numberOfLines={1}>{sub}</Sub></View>
+      <Next />
+    </Press></View>
+  );
+};
 const Tile = ({ art, title, onPress }: { art: ArtName; title: string; onPress: () => void }) => {
   const t = useTheme();
   return <View style={s.fill}><Press onPress={onPress} label={title} style={[s.tile, { backgroundColor: t.card }]}><Art name={art} size={34} /><T as="small" numberOfLines={1} style={{ fontWeight: '700', marginTop: 4 }}>{title}</T></Press></View>;
@@ -179,8 +171,8 @@ const Bar = ({ text, of, children }: { text: string; of: 'events' | 'shows' | 'm
   return (
     <>
       <View style={s.bar}>
-        <Sub style={s.fill} numberOfLines={1}>{text}</Sub>
         {children}
+        <Sub style={s.fill} numberOfLines={1}>{text}</Sub>
         <Chip icon="filter" text={on || '필터'} on={!!on} label={`지역과 순서 고르기${on ? `, 지금 ${on}` : ''}`} onPress={() => app.open({ kind: 'filter', of })} />
       </View>
       {!!app.whereMsg && <Foot>{app.whereMsg}</Foot>}
@@ -199,6 +191,7 @@ export function Events({ top, shows = false }: { top: number; shows?: boolean })
   const last = plusDays(now.today, 30); // 행사 자료는 한 달 뒤에 시작하는 것까지만 받는다.
   const deps = [app.feed, now.today, day, cat, who, price, app.here, app.region, app.gu, app.sort];
   const shown = useMemo(() => pickEvents(app, { shows }), deps);
+  const sums = useMemo(() => ({ free: pickEvents(app, { shows, price: 'free' }).length, paid: pickEvents(app, { shows, price: 'paid' }).length }), deps);
   const season = useMemo(() => (shows ? 0 : pickEvents(app, { cat: '연말연시', price: 'all' }).length), deps);
   const cats = useMemo(() => (shows ? SHOW_CATS : CATS).filter((c) => [...feed!.events, ...feed!.festivals].some((e) => isShow(e) === shows && groupOf(e) === c)), [feed, shows]);
   const count = useCallback((d: string) => pickEvents({ ...app, day: d }, { shows }).length, deps);
@@ -206,19 +199,22 @@ export function Events({ top, shows = false }: { top: number; shows?: boolean })
   return (
     <Screen id={shows ? 'shows' : 'events'} watch={[day, cat, who, price, app.sort, whereText(app)].join()} top={top} title={shows ? '공연' : '행사'} list={shown} row={(e) => <EventCard e={e} />}
       action={<Press label="행사 검색" onPress={() => app.open({ kind: 'find', of: 'events' })} style={s.find}><Icon name="search" size={25} color={t.ink} /></Press>}
-      empty={<Empty title={price === 'free' ? `이날은 무료 ${shows ? '공연' : '행사'}이 없어요`.replace('행사이', '행사가') : `맞는 ${shows ? '공연이' : '행사가'} 없어요`} text={price === 'free' ? '유료까지 보거나 다른 날을 골라 보세요.' : '날짜나 지역을 바꿔 보세요.'} />}
+      empty={<Empty title={`${special ? '' : '이날은 '}${price === 'free' ? '무료' : '유료'} ${shows ? '공연이' : '행사가'} 없어요`} text={price === 'free' && sums.paid ? `유료 ${sums.paid}개를 보거나 다른 날을 골라 보세요.` : '다른 날이나 종류를 골라 보세요.'} />}
       foot={<Foot>{`${!shows && guess ? '커플과 부모님 추천은 행사 종류를 보고 고른 것이에요. ' : ''}요금은 자료에 적힌 값이라 예매할 때 다를 수 있어요. 예약이 필요한지도 상세 안내에서 확인해 주세요.${cat === '축제' ? ' 날짜를 확인하지 못한 축제는 싣지 않아요.' : ''}`}</Foot>}>
       <View style={s.gap10} />
       {!special && <Calendar value={day} onChange={app.setDay} last={last} count={count} />}
       <Rail gap={18} style={s.cats}>
         {['전체', ...(shows ? [] : ['아이와', ...(season >= 3 ? ['연말연시'] : [])]), ...cats].map((c) => {
           const on = c === cat;
-          return <Press key={c} role="tab" selected={on} label={c} onPress={() => { tick(); if (!shows && (c === '아이와') !== (cat === '아이와')) setPrice(c === '아이와' ? 'all' : 'free'); setCat(c); }} style={[s.cat, { borderColor: on ? t.ink : 'transparent' }]}><T as="row" style={{ color: on ? t.ink : t.sub, fontWeight: on ? '700' : '500' }}>{c}</T></Press>;
+          return <Press key={c} role="tab" selected={on} label={c} onPress={() => { tick(); setCat(c); }} style={[s.cat, { borderColor: on ? t.ink : 'transparent' }]}><T as="row" style={{ color: on ? t.ink : t.sub, fontWeight: on ? '700' : '500' }}>{c}</T></Press>;
         })}
       </Rail>
       <View style={[s.rule, { backgroundColor: t.line }]} />
-      <Bar of={shows ? 'shows' : 'events'} text={special ? `다가오는 ${shown.length}개` : `${shown.length}개`}>
-        <Chip icon={price === 'free' ? 'check' : undefined} text={price === 'paid' ? '유료만' : '무료만'} on={price !== 'all'} label={price === 'paid' ? '유료만 보는 중, 모두 보기' : '무료만 보기'} onPress={() => { tick(); setPrice(price === 'all' ? 'free' : 'all'); }} />
+      <Bar of={shows ? 'shows' : 'events'} text={special ? '다가오는 것 모두' : ''}>
+        <View style={[s.prices, { backgroundColor: t.card }]}>{([['free', '무료'], ['paid', '유료']] as const).map(([k, l]) => {
+          const on = price === k;
+          return <Press key={k} role="radio" checked={on} label={`${l} ${sums[k]}개`} onPress={() => { tick(); setPrice(k); }} style={[s.price, on && { backgroundColor: t.ink }]}><T as="small" style={{ color: on ? t.bg : t.sub, fontWeight: '700' }}>{`${l} ${sums[k]}`}</T></Press>;
+        })}</View>
       </Bar>
     </Screen>
   );
@@ -320,20 +316,17 @@ const s = StyleSheet.create({
   brandLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: EDGE, marginBottom: 10 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, borderRadius: 17, paddingHorizontal: 12 },
   pad: { paddingHorizontal: EDGE, marginTop: 4 },
-  coupon: { width: 268, height: 112, borderRadius: 20, flexDirection: 'row', alignItems: 'center', overflow: 'hidden', marginTop: 12 },
-  couponText: { flex: 1, paddingLeft: 18, paddingRight: 8, gap: 3 },
-  dash: { height: 76, width: 0, borderLeftWidth: 2, borderStyle: 'dashed' },
-  couponArt: { width: 88, alignItems: 'center' },
-  notch: { position: 'absolute', right: 80, width: 18, height: 18, borderRadius: 9 },
-  heads: { flexDirection: 'row', gap: 14 },
-  headTab: { height: 36, justifyContent: 'center' },
-  sec: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: EDGE, paddingRight: 12, marginTop: 16, marginBottom: 8 },
+  heads: { flexDirection: 'row', gap: 6 },
+  headTab: { height: 34, borderRadius: 17, paddingHorizontal: 14, justifyContent: 'center' },
+  lineCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 8, paddingLeft: 14, paddingRight: 12, marginTop: 4 },
+  sec: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: EDGE, paddingRight: 12, marginTop: 10, marginBottom: 10 },
   all: { flexDirection: 'row', alignItems: 'center', height: 36, paddingHorizontal: 6 },
   tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: EDGE, marginTop: 16 },
   tile: { borderRadius: 20, alignItems: 'center', paddingVertical: 9, paddingHorizontal: 6 },
-  wed: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 9, paddingLeft: 14, paddingRight: 12, marginTop: 6 },
   mini: { width: 118, height: 122, borderRadius: 16, padding: 12, justifyContent: 'space-between' },
   noSaved: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: EDGE, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
+  prices: { flexDirection: 'row', height: 38, borderRadius: 19, padding: 3, marginRight: 4 },
+  price: { height: 32, borderRadius: 16, paddingHorizontal: 15, justifyContent: 'center' },
   gap10: { height: 10 },
   cats: { marginTop: 10 },
   cat: { height: 44, justifyContent: 'center', borderBottomWidth: 2.5 },

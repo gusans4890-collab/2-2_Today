@@ -76,12 +76,12 @@ const EventBody = memo(function EventBody({ e, km, left, open }: { e: FreeEvent;
   );
 });
 /** 옆으로 넘겨 보는 포스터 */
-export function PosterCard({ e, h = 146 }: { e: FreeEvent; h?: number }) {
+export function PosterCard({ e, w = 118, h = 146 }: { e: FreeEvent; w?: number; h?: number }) {
   const { now, open } = useApp();
   const left = eventLeft(e, now);
   return (
-    <Press onPress={() => open({ kind: 'event', id: e.id })} label={`${e.name}, ${left}`} style={{ width: 118 }}>
-      <Poster e={e} w={118} h={h} round={16} />
+    <Press onPress={() => open({ kind: 'event', id: e.id })} label={`${e.name}, ${left}`} style={{ width: w }}>
+      <Poster e={e} w={w} h={h} round={16} />
       <View style={s.badge}><Cost e={e} /></View>
       <T as="small" numberOfLines={1} style={{ marginTop: 6, fontWeight: '600' }}>{e.name}</T>
       <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>{`${left} · ${e.sido === '서울' ? e.gu : e.sido}`}</Sub>

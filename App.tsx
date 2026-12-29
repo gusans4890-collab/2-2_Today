@@ -24,7 +24,7 @@ if (native) SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'today' | 'events' | 'shows' | 'markets' | 'my';
 const TABS = [['today', '오늘', 'gift'], ['events', '행사', 'calendar'], ['shows', '공연', 'mask'], ['markets', '장날', 'store'], ['my', '마이', 'person']] as const;
-const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '늘 있는 혜택', filter: '필터', saved: '찜', wed: '문화가 있는 날', find: '찾기' };
+const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '쿠폰과 혜택', filter: '필터', saved: '찜', wed: '문화가 있는 날', find: '찾기' };
 
 export default function App() {
   const { width, height } = useWindowDimensions();
@@ -224,7 +224,7 @@ function Splash({ done }: { done: boolean }) {
   }, [done, v]);
   if (gone) return null;
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: '#FFFFFF', opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: '#FFC453', opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
       <Animated.View style={{ transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] }}>
         <Image source={require('./assets/splash-icon.png')} style={{ width: 180, height: 180 }} accessibilityLabel="오늘의 공짜" />
       </Animated.View>

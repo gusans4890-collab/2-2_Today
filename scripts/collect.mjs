@@ -4,7 +4,7 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { booking } from './book.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { applyChecked, canAsk } from './checked.mjs';
+import { applyChecked, canAsk, fixKnown } from './checked.mjs';
 import { culture } from './culture.mjs';
 import { readKey } from './key.mjs';
 import { publicData } from './public-data.mjs';
@@ -170,18 +170,22 @@ export async function collect({ quick = false } = {}) {
   open.festivals = applyChecked(open.festivals.filter(canAsk), known.festivals);
   // 인증키가 있는 PC에서만 전국 행사를 더한다. 실패해도 나머지 목록은 만든다.
   const key = await readKey();
-  const wide = key ? await culture(key, path.join(root, 'data/culture-cache.json'), today, limit, quick ? { most: 0 } : {}).catch((e) => { console.error('[전국 행사]', e.message); return []; }) : [];
+  const wide = key ? await culture(key, path.join(root, 'data/culture-cache.json'), today, limit, quick ? { most: 0 } : {}).then((l) => fixKnown(l, { ...known.festivals, ...known.shows })).catch((e) => { console.error('[전국 행사]', e.message); return []; }) : [];
   const live = (e) => e.ends >= today && e.starts <= addDays(today, 45);
   // 공공자료에 없는 큰 행사는 주최 측 발표나 보도로 확인한 것만 data/picks.json에 적는다.
   const picks = JSON.parse(await readFile(path.join(root, 'data/picks.json'), 'utf8')).map((e) => ({ closed: [], holidayOff: false, who: '', added: e.checked, host: '', phone: '', time: '', ...cost(e.fee, /^무료/.test(e.fee)), ...(e.fee ? {} : { cost: '요금 확인' }), ...e }));
+  // 서울은 두 자료에 다 있는 행사가 많다. 앞말과 기호를 뗀 이름이 겹치고 날짜도 겹치면 서울시 자료만 남긴다.
+  const core = (e) => e.title.replace(/^\s*(?:\[[^\]]*\]\s*(?=\S))+/, '').replace(/연극|뮤지컬|콘서트|전시|대학로|내한공연|앵콜|20\d\d/g, '').replace(/[^가-힣a-z0-9]/gi, '').toLowerCase();
+  const mine = [...picks, ...seen.values()].filter((e) => e.sido === '서울').map((e) => [core(e), e]);
+  const twice = (e) => { const c = core(e); return e.sido === '서울' && c.length >= 2 && mine.some(([m, x]) => (m === c || (Math.min(m.length, c.length) >= 4 && (m.includes(c) || c.includes(m)))) && x.starts <= e.ends && e.starts <= x.ends); };
   const same = new Set();
   const events = [...picks, ...seen.values(), ...wide, ...open.shows].filter((e) => {
     const k = `${e.sido}|${e.name.replace(/[^가-힣a-z0-9]/gi, '')}|${e.starts}`;
     // 날짜를 확인하지 못한 행사(sure가 false)는 싣지 않는다.
-    return live(e) && e.sure !== false && (e.sido !== '서울' || /^(?:seoul|pick)-/.test(e.id)) && !same.has(k) && same.add(k);
+    return live(e) && e.sure !== false && (/^(?:seoul|pick)-/.test(e.id) || (e.id.startsWith('kcisa-') ? !twice(e) : e.sido !== '서울')) && !same.has(k) && same.add(k);
   });
   // 같은 축제가 두 자료에 있으면 직접 확인한 것, 한국관광공사, 표준데이터 순서로 하나만 남긴다.
-  const plainName = (e) => `${e.sido}|${e.name.replace(/20\d\d년?|제\s*\d+회/g, '').replace(/[^가-힣a-z0-9]/gi, '')}`;
+  const plainName = (e) => e.name.replace(/20\d\d년?|제\s*\d+회/g, '').replace(/[^가-힣a-z0-9]/gi, '');
   // 포스터가 없으면 손으로 고른 장소 사진을 넣는다. 찍은 사람과 이용 조건은 상세 화면에 적는다.
   const spots = JSON.parse(await readFile(path.join(root, 'data/places.json'), 'utf8'));
   for (const e of [...events, ...open.festivals]) {
@@ -189,9 +193,17 @@ export async function collect({ quick = false } = {}) {
     if (p) Object.assign(e, { img: `/place/${p.out}.webp`, thumb: `/place/${p.out}.webp`, by: `${p.by}, ${p.license}, 위키미디어 공용. 크기를 줄이고 잘랐어요`, byLink: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(p.file)}`, venue: true });
   }
   const bare = [...events, ...open.festivals].filter((e) => !e.img);
-  const fests = key ? await tour(key, path.join(root, 'data/tour-cache.json'), today, bare, quick ? { most: 0, photos: 0 } : {}) : [];
-  const named = new Set(events.map(plainName));
-  const festivals = [...open.festivals.filter((e) => e.sure !== false && live(e)), ...fests].filter((e) => !named.has(plainName(e)) && named.add(plainName(e)));
+  const fests = fixKnown(key ? await tour(key, path.join(root, 'data/tour-cache.json'), today, bare, quick ? { most: 0, photos: 0 } : {}) : [], known.festivals);
+  // 이름이 같고 지역도 같거나 한쪽에 지역이 없으면 같은 축제다. 버리는 쪽에만 사진이 있으면 사진은 남긴다.
+  const kept = [...events], festivals = [];
+  for (const e of [...open.festivals, ...fests].filter((e) => e.sure !== false && live(e))) {
+    // 해맞이는 자료마다 이름이 달라, 같은 날 같은 구에서 하면 같은 행사로 본다.
+    const sun = (x) => /해맞이|일출/.test(x.name) && x.starts === x.ends;
+    const twin = kept.find((x) => (plainName(x) === plainName(e) && (!x.sido || !e.sido || x.sido === e.sido)) || (e.gu && sun(x) && sun(e) && x.gu === e.gu && x.sido === e.sido && x.starts === e.starts));
+    if (!twin) { kept.push(e); festivals.push(e); continue; }
+    if (e.img && (!twin.img || twin.venue)) { delete twin.venue; delete twin.byLink; Object.assign(twin, { img: e.img, thumb: e.thumb, by: e.by, ...(e.whole ? { whole: true } : {}) }); }
+    if (!twin.sido) Object.assign(twin, { sido: e.sido, gu: e.gu });
+  }
   const areas = toAreas([...events, ...open.markets, ...festivals]);
   if (key) await addWeather(key, areas).catch((e) => console.error('[날씨]', e.message));
   const feed = {

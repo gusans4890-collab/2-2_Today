@@ -32,7 +32,7 @@
     "test": "node --no-warnings scripts/test.mjs && tsc --noEmit",
     "start": "expo start",
     "web": "expo start --web --port 8090",
-    "toss": "EXPO_PUBLIC_MARKET=toss expo export -p web --clear --output-dir dist-toss && node tools/noeval.mjs dist-toss && ait build"
+    "toss": "node scripts/toss.mjs"
   },
   "private": true
 }
