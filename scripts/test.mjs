@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { marketOn, nextMarketDays } from '../src/market.ts';
 import { order } from '../src/order.ts';
 import { findMarkets } from '../src/search.ts';
 import { hasPlace, mapQuery, naverMap } from '../src/naver.ts';
 import { marketDays, sidoOf, toFestival, toMarket, toShow } from './public-data.mjs';
-import { isFree, parseItems, toCulture, listAll } from './culture.mjs';
+import { isFree, parseItems, toCulture, listAll, culture } from './culture.mjs';
 import { tidyKey } from './key.mjs';
 import { baseTime, skyCode, toAreas, toGrid, toHours } from './weather.mjs';
 import { whoWith } from './with.mjs';
@@ -96,6 +99,24 @@ assert.deepEqual(nextMarketDays([3, 8], '2026-12-23', 1), ['2026-12-23']);
   const known = { 가: { checked: '2026-12-23', starts: '2026-12-30' }, 나: { checked: '2026-12-23', cancelled: true }, 라: { checked: '2025-12-23' } };
   assert.deepEqual(applyChecked(['가', '나', '다', '라'].map(f), known).map((e) => [e.title, e.sure, e.starts]), [['가', true, '2026-12-30'], ['다', false, '2026-12-31'], ['라', false, '2026-12-31']]);
   assert.ok(canAsk({ phone: '02' }) && !canAsk({ link: '', phone: '' }));
+}
+{ // 전국 행사: 포털이 거절하면 쉬었다가 다시 묻고, 연결이 끊기면 받아 둔 것을 쓴다
+  const file = path.join(await mkdtemp(path.join(os.tmpdir(), 'today-')), 'cache.json');
+  const real = globalThis.fetch;
+  const item = (n) => `<item><seq>${n}</seq><title>행사${n}</title><price>무료</price><startDate>20261201</startDate><endDate>20270101</endDate><placeAddr>부산광역시 중구 1</placeAddr></item>`;
+  let busy = 2;
+  const waits = [];
+  globalThis.fetch = async (u) => {
+    if (String(u).includes('period2')) return new Response(`<resultCode>00</resultCode><totalCount>3</totalCount>${[1, 2, 3].map(item).join('')}`);
+    return busy-- > 0 ? new Response('', { status: 429 }) : new Response(`<resultCode>00</resultCode>${item(new URL(u).searchParams.get('seq'))}`);
+  };
+  const get = (o) => culture('k', file, '2026-12-29', '2027-01-12', { wait: async (ms) => { waits.push(ms); }, ...o });
+  assert.equal((await get({ most: 0 })).length, 0);
+  assert.equal((await get()).length, 3);
+  assert.deepEqual(waits.filter((x) => x >= 15000), [15000, 30000]);
+  globalThis.fetch = async () => new Response('', { status: 401 });
+  assert.equal((await get()).length, 3);
+  globalThis.fetch = real;
 }
 { // 시장 찾기
   const l = [['모란민속5일장', '경기', '성남시'], ['화천전통시장', '강원', '화천군'], ['장흥토요시장', '전남광주', '장흥군'], ['성남중앙시장', '경기', '성남시']].map(([name, sido, city]) => ({ id: name, name, sido, city, addr: `${sido} ${city} 1` }));

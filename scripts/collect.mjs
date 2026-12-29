@@ -132,7 +132,8 @@ export function toEvent(r) {
 // 무료로 표시돼 있어도 요금 칸에 금액이 있으면 뺀다.
 export const reallyFree = (r) => r.IS_FREE === '무료' && !/[1-9][\d,]*\s*(?:천|만)?\s*원/.test(clean(r.USE_FEE));
 
-export async function collect() {
+/** quick는 전국 행사 상세를 새로 읽지 않고 목록부터 빨리 만든다. */
+export async function collect({ quick = false } = {}) {
   const today = seoulDate();
   const limit = addDays(today, AHEAD_DAYS);
   const seen = new Map();
@@ -159,7 +160,7 @@ export async function collect() {
   open.festivals = applyChecked(open.festivals.filter(canAsk), known.festivals);
   // 인증키가 있는 PC에서만 전국 행사를 더한다. 실패해도 나머지 목록은 만든다.
   const key = await readKey();
-  const wide = key ? await culture(key, path.join(root, 'data/culture-cache.json'), today, limit).catch((e) => { console.error('[전국 행사]', e.message); return []; }) : [];
+  const wide = key ? await culture(key, path.join(root, 'data/culture-cache.json'), today, limit, quick ? { most: 0 } : {}).catch((e) => { console.error('[전국 행사]', e.message); return []; }) : [];
   const live = (e) => e.ends >= today && e.starts <= addDays(today, 45);
   const same = new Set();
   const events = [...seen.values(), ...wide, ...open.shows].filter((e) => {

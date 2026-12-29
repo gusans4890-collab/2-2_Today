@@ -5,6 +5,7 @@ import { cityOf, sidoOf } from './public-data.mjs';
 
 const API = 'https://apis.data.go.kr/B553457/cultureinfo';
 const MAX_DETAILS = 2500; // 하루 한도 10,000번 안에서 여러 번 모을 수 있게 한다.
+const GAP = 1200;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const unescape = (s) => s.replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 const plain = (s) => unescape(unescape(s ?? '')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -14,6 +15,7 @@ const one = (xml, tag) => plain(xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${ta
 
 const WHY = {
   30: '등록되지 않은 인증키입니다. 방금 신청했다면 30분쯤 뒤에 다시 해 보세요',
+  23: '한꺼번에 너무 많이 물어 잠시 거절당했습니다',
   20: '이 자료에 대한 활용신청이 아직 승인되지 않았습니다', 22: '오늘 쓸 수 있는 횟수를 다 썼습니다', 31: '인증키 기한이 끝났습니다',
 };
 export async function call(key, op, params) {
@@ -23,6 +25,7 @@ export async function call(key, op, params) {
   } catch { throw new Error('공공데이터포털에 연결하지 못했습니다'); } // 주소에 키가 있어 원래 오류는 남기지 않는다.
   const xml = await res.text();
   const code = one(xml, 'returnReasonCode') || one(xml, 'resultCode');
+  if (res.status === 429 || +code === 23) throw Object.assign(new Error(WHY[23]), { busy: true });
   if (res.status === 401 || res.status === 403) throw new Error(WHY[30]);
   if (!res.ok || !/^0*$/.test(code)) throw new Error(WHY[+code] ?? `공공데이터포털 응답 ${res.status} ${code}`);
   return xml;
@@ -66,7 +69,7 @@ export async function listAll(ask, size = 100) {
   return list;
 }
 
-export async function culture(key, file, today, until) {
+export async function culture(key, file, today, until, { most = MAX_DETAILS, wait = sleep } = {}) {
   let cache = {};
   try { cache = JSON.parse(await readFile(file, 'utf8')); } catch {}
   const now = today.replaceAll('-', '');
@@ -81,31 +84,30 @@ export async function culture(key, file, today, until) {
     return kept;
   }
   const want = [...list.values()].filter((x) => x.seq && !/서울/.test(x.area ?? ''));
-  const todo = want.filter((x) => !cache[x.seq]).slice(0, MAX_DETAILS);
-  // 한꺼번에 물으면 거절당할 수 있어 두 줄로 천천히 읽고, 안 되면 조금 쉬었다가 두 번 더 해 본다.
+  const todo = want.filter((x) => !cache[x.seq]).slice(0, most);
+  // 빨리 물으면 포털이 429로 거절하므로 하나씩 천천히 읽고, 거절당하면 더 오래 쉰다.
   const why = {};
-  let failed = 0, inRow = 0;
-  const work = async () => {
-    for (let x = todo.pop(); x && inRow < 20; x = todo.pop()) {
-      for (let turn = 1; ; turn++) {
-        await sleep(150);
-        try {
-          const d = parseItems(await call(key, 'detail2', { seq: x.seq }))[0];
-          if (d) cache[x.seq] = { ...x, ...d, thumbnail: undefined, imgUrl: undefined, firstSeen: today };
-          inRow = 0;
-          break;
-        } catch (e) {
-          if (turn < 3) { await sleep(turn * 2000); continue; }
-          failed++; inRow++;
-          why[e.message] = (why[e.message] ?? 0) + 1;
-          break;
-        }
+  const save = () => writeFile(file, JSON.stringify(cache));
+  let failed = 0, inRow = 0, read = 0;
+  for (let x = todo.pop(); x && inRow < 8; x = todo.pop()) {
+    for (let turn = 1; ; turn++) {
+      await wait(GAP);
+      try {
+        const d = parseItems(await call(key, 'detail2', { seq: x.seq }))[0];
+        if (d) cache[x.seq] = { ...x, ...d, thumbnail: undefined, imgUrl: undefined, firstSeen: today };
+        inRow = 0;
+        if (++read % 20 === 0) await save(); // 도중에 꺼져도 읽은 것은 남긴다.
+        break;
+      } catch (e) {
+        if (turn < 4) { await wait(turn * (e.busy ? 15000 : 2000)); continue; }
+        failed++; inRow++;
+        why[e.message] = (why[e.message] ?? 0) + 1;
+        break;
       }
     }
-  };
-  await Promise.all([work(), work()]);
+  }
   if (failed) console.error(`[전국 행사] 상세를 읽지 못한 것 ${failed}건, 다음에 읽을 것 ${todo.length}건:`, why);
   cache = Object.fromEntries(Object.entries(cache).filter(([, d]) => (d.endDate ?? '') >= now));
-  await writeFile(file, JSON.stringify(cache));
+  await save();
   return want.map((x) => cache[x.seq] && toCulture(cache[x.seq])).filter(Boolean);
 }
