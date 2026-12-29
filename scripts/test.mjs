@@ -4,6 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { marketOn, nextMarketDays } from '../src/market.ts';
 import { order } from '../src/order.ts';
+import { goalOf, pathOf } from '../src/goal.ts';
+import { nextWednesday } from '../src/culture-day.ts';
+import { placeWord, toTour } from './tour.mjs';
+import { cost } from './cost.mjs';
 import { findMarkets } from '../src/search.ts';
 import { hasPlace, mapQuery, naverMap } from '../src/naver.ts';
 import { marketDays, sidoOf, toFestival, toMarket, toShow } from './public-data.mjs';
@@ -58,7 +62,7 @@ assert.equal(toMarket(jang).name, '덕하시장');
 assert.equal(toMarket(jang).lat, undefined);
 assert.equal(toMarket({ ...jang, MRKT_ESTBL_CYCLE: '매일' }), null);
 assert.equal(toFestival({ FSTVL_NM: '일년 내내', FSTVL_START_DATE: '2026-01-01', FSTVL_END_DATE: '2026-12-31' }), null);
-assert.equal(toShow({ EVENT_NM: '공연', CHRGE_INFO: '유료', EVENT_START_DATE: '2026-12-26', EVENT_END_DATE: '2026-12-26' }), null);
+assert.equal(toShow({ EVENT_NM: '공연', CHRGE_INFO: '유료', EVENT_START_DATE: '2026-01-01', EVENT_END_DATE: '2026-12-26' }), null);
 const [it] = parseItems('<items><item><seq>9</seq><title><![CDATA[[부산] 가 &amp; 나]]></title><startDate>20261220</startDate><endDate>20261231</endDate><price>전석 무료</price><area>부산</area><placeAddr>부산광역시 중구 1</placeAddr><gpsX>129.03</gpsX><gpsY>35.1</gpsY></item></items>');
 { // 한 이름만 통하는 서버에서도 모든 쪽을 읽는다
   const all = Array.from({ length: 35 }, (_, i) => i);
@@ -144,4 +148,31 @@ assert.equal(mapQuery({ gu: '강남구', place: '서울시 강남구 가로수�
 assert.equal(mapQuery({ gu: '파주시', addr: '경기도 파주시 경의로 1151', place: '운정호수공원' }), '경기도 파주시 경의로 1151');
 assert.ok(hasPlace({ place: '상촌재' }) && !hasPlace({ place: '온라인 접수' }) && !hasPlace({ place: '공연별 상이' }));
 assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.com/p/search/a%2Fb%3F');
+{ // 한국관광공사
+  const r = { contentid: '1', title: '횡성한우축제', addr1: '강원특별자치도 횡성군 횡성읍', eventstartdate: '20271001', eventenddate: '20271005', firstimage: 'http://tong.visitkorea.or.kr/a.jpg', mapx: '127.98', mapy: '37.49' };
+  const e = toTour(r, { usetimefestival: '입장료 무료<br>체험 일부 유료 10,000원', eventplace: '섬강둔치 일원' });
+  assert.deepEqual([e.sido, e.gu, e.starts, e.img, e.cost, e.lat], ['강원', '횡성군', '2027-10-01', 'https://tong.visitkorea.or.kr/a.jpg', '입장 무료', 37.49]);
+  assert.equal(toTour(r).cost, '요금 확인');
+  assert.equal(placeWord({ spot: '마포아트센터 대극장' }), '마포아트센터');
+  assert.equal(placeWord({ spot: '온라인' }), '');
+}
+{ // 요금
+  assert.deepEqual(cost('', true), { free: true, cost: '무료' });
+  assert.equal(cost('R석 70,000원 S석 55,000원', false).cost, '55,000원부터');
+  assert.equal(cost('전석3만원 (성동구민 1만5천원)', false).cost, '30,000원');
+  assert.equal(cost('전석 50,000원 학생, 장애인 할인 30%', false).cost, '50,000원');
+  assert.equal(cost('관람료 선택제 1천원 3천원', false).cost, '1,000원부터');
+  assert.equal(cost('', false).cost, '유료');
+  assert.ok(ev({ title: '프린세스 캐치! 티니핑 뮤지컬', kind: '뮤지컬/오페라' }).includes('kid'));
+}
+{ // 토스에서 공유한 주소
+  assert.deepEqual(goalOf('intoss://todayfree/event/pick-1?x=1'), { page: { kind: 'event', id: 'pick-1' } });
+  assert.deepEqual(goalOf(pathOf({ kind: 'market', id: 'jang-모란 장/1' })), { page: { kind: 'market', id: 'jang-모란 장/1' } });
+  assert.equal(goalOf('intoss://other/event/1'), null);
+}
+{ // 문화가 있는 날
+  assert.deepEqual(nextWednesday('2026-12-29'), { date: '2026-12-30', movie: true });
+  assert.deepEqual(nextWednesday('2027-01-06'), { date: '2027-01-06', movie: false });
+  assert.equal(nextWednesday('2027-01-07').movie, true);
+}
 console.log('통과');

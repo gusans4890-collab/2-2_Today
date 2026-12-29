@@ -4,3 +4,8 @@ dist/
 public/feed.json
 data/culture-cache.json
 data/culture-cache.json
+dist-toss/
+*.ait
+.granite/
+public/thumb/
+data/tour-cache.json

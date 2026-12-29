@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
+import { useBack } from './back';
 import { Mark } from './logo';
 import { CARRIERS } from './screens';
 import { REGIONS, useApp } from './state';
@@ -19,6 +20,7 @@ export function Welcome({ top, bottom }: { top: number; bottom: number }) {
     setStep(n);
     Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
   };
+  useBack(step > 0, () => go(step - 1));
   const end = () => { tick(); Animated.timing(out, { toValue: 0, duration: 220, useNativeDriver: native }).start(endWelcome); };
   return (
     <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, { backgroundColor: t.bg, opacity: out }]}>

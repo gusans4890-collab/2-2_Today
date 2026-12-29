@@ -7,11 +7,12 @@ import type { FreeEvent } from './feed';
 import { hasPlace, mapQuery } from './naver';
 import { BrandRow, brandLeft, eventLeft, marketNext, openLink, openMap, sourceOf } from './rows';
 import { pickEvents } from './screens';
-import { Poster } from './card';
+import { Cost, EventCard, isShow, Poster } from './card';
+import { nextWednesday } from './culture-day';
 import { REGIONS, sorted, useApp } from './state';
 import { EDGE, useTheme } from './theme';
 import { Art, Big, bump, Card, Choices, Foot, Head, isUrgent, Next, Press, Row, Sub, T, tick, Toggle } from './ui';
-import { brandState, canGet, distanceKm, isStanding, kmLabel, NEED, shortDate, type Now } from './when';
+import { brandState, canGet, distanceKm, eventToday, isStanding, kmLabel, NEED, shortDate, type Now } from './when';
 
 const WEEK = '일월화수목금토';
 
@@ -26,6 +27,26 @@ export function Standing() {
         <Row key={w.id} art="museum" title={`${w.brand} ${w.title}`} strong={w.weekday === now.weekday ? '오늘' : `${WEEK[w.weekday]}요일`} sub={w.time.replace('~', '부터 ') + '까지'} onPress={() => openLink(w.link)} inset={20} right={<Next />} />
       ))}
       <Foot>휴관일이나 특별 전시에는 달라질 수 있으니 가기 전에 확인해 주세요.</Foot>
+    </ScrollView>
+  );
+}
+
+/** 다가오는 수요일, 문화가 있는 날의 혜택 */
+export function Wed() {
+  const { feed, now, open } = useApp();
+  const { date, movie } = nextWednesday(now.today);
+  const free = feed!.weekly.filter((w) => w.weekday === 3);
+  const special = [...feed!.events, ...feed!.festivals].filter((e) => e.starts <= date && e.ends >= date && /문화가\s*있는\s*날|문화요일/.test(e.title + e.about));
+  const shows = feed!.events.filter((e) => isShow(e) && eventToday(e, { today: date, minutes: 0, weekday: 3 })).sort((a, b) => +!!b.free - +!!a.free);
+  return (
+    <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+      <T as="title" style={s.wedTitle}>{`${shortDate(date)} 수요일`}</T>
+      <Sub style={s.wedSub}>매주 수요일은 문화가 있는 날이에요. 혜택은 곳마다 달라요.</Sub>
+      {movie && <Row art="ticket" title="영화 1만 원" strong="오후 5시부터 9시 사이에 시작하는 영화" sub="" more="CGV, 롯데시네마, 메가박스. 청소년 8천 원" inset={20} />}
+      {free.map((w) => <Row key={w.id} art="museum" title={`${w.brand} ${w.title}`} strong={w.time.replace('~', '부터 ') + '까지'} sub="" more={w.note} onPress={() => openLink(w.link)} inset={20} right={<Next />} />)}
+      {!!special.length && <><Head text="이날 특별 행사" />{special.map((e) => <EventCard key={e.id} e={e} />)}</>}
+      {!!shows.length && <><Head text="이날 볼 수 있는 공연" />{shows.slice(0, 12).map((e) => <EventCard key={e.id} e={e} />)}</>}
+      <Foot>영화 할인은 매달 둘째와 마지막 수요일에만 하고 특별관은 빠질 수 있어요. 극장과 시설 사정에 따라 달라질 수 있어요.</Foot>
     </ScrollView>
   );
 }
@@ -70,11 +91,12 @@ function Page({ poster, id, art, over, title, strong, text, facts, main, map, fo
         <View style={s.hero}>
           <View style={s.lead}>
             <View style={s.fill}>
+              {poster && <View style={s.cost}><Cost e={poster} /></View>}
               <Sub>{over}</Sub>
               <T as="head" style={{ marginTop: 4 }} accessibilityRole="header">{title}</T>
               <T as="row" style={{ color: isUrgent(strong) ? t.hot : t.sub, marginTop: 8 }}>{strong}</T>
             </View>
-            {poster ? <Poster e={poster} w={120} h={160} round={18} /> : art && <Art name={art} size={104} />}
+            {poster ? <Poster big e={poster} w={120} h={160} round={18} /> : art && <Art name={art} size={104} />}
           </View>
           {!!text && <T style={{ marginTop: 16 }}>{text}</T>}
         </View>
@@ -150,14 +172,18 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
     ['주소', e.addr, real && e.addr ? map : undefined], ['거리', away(e)],
     ['대상', e.who], ['요금', paid ? '자료에 없어요. 가기 전에 확인해 주세요' : e.fee],
     ['주최', e.host], ['출처', `${sourceOf(e)}, ${shortDate(e.asOf || e.added)} 등록${e.checked && !e.id.startsWith('pick-') ? `. ${shortDate(e.checked)}에 날짜를 다시 확인했어요` : ''}`], ['문의', e.phone, e.phone ? () => Linking.openURL(`tel:${e.phone}`) : undefined],
+    [e.venue ? '장소 사진' : '사진', e.by ?? '', e.byLink ? () => openLink(e.byLink!) : undefined],
     ['확인한 날', e.id.startsWith('pick-') ? shortDate(e.checked ?? '') : ''],
     ['전체 이름', e.title !== e.name ? e.title : ''],
-  ]} main={e.link ? [e.id.startsWith('pick-') && /newsis|mtn\.co|ajunews/.test(e.link) ? '안내 기사 보기' : '공식 페이지 확인', () => openLink(e.link)] : undefined} map={real ? map : undefined}
+  ]} main={e.link ? [e.id.startsWith('pick-') && !/go\.kr|lwt|countdownbusan/.test(e.link) ? '안내 기사 보기' : '공식 안내 보기', () => openLink(e.link)] : undefined} map={real ? map : undefined}
     foot={`${e.sure === false ? '오래전에 등록된 계획이라 날짜가 바뀌었거나 취소됐을 수 있어요. 가기 전에 꼭 확인해 주세요. ' : ''}예약이 필요할 수 있으니 공식 안내를 확인해 주세요.`} />;
 }
 const Gone = () => <View style={s.gone}><T as="row">이미 끝났어요</T></View>;
 
 const s = StyleSheet.create({
+  wedTitle: { paddingHorizontal: EDGE, marginTop: 4 },
+  wedSub: { paddingHorizontal: EDGE, marginTop: 4, marginBottom: 10 },
+  cost: { flexDirection: 'row', marginBottom: 8 },
   fill: { flex: 1 },
   body: { paddingBottom: 40 },
   gap: { height: 12 },

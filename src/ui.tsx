@@ -1,6 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { TOSS } from './host';
+import { buzz } from './toss';
 import { Icon, type IconName } from './icon';
 import { ART, type ArtName } from './art';
 import { EDGE, type, useTheme } from './theme';
@@ -29,11 +31,20 @@ export const T = ({ style, as = 'body', children, ...p }: TextProps & { as?: Kin
   );
 };
 export const Sub = ({ style, ...p }: TextProps & { as?: Kind }) => { const t = useTheme(); return <T as="small" {...p} style={[{ color: t.sub }, style]} />; };
-export const tick = () => { if (native) Haptics.selectionAsync().catch(() => {}); };
-export const bump = () => { if (native) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
+export const tick = () => { if (TOSS) buzz('select'); else if (native) Haptics.selectionAsync().catch(() => {}); };
+export const bump = () => { if (TOSS) buzz('light'); else if (native) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
 
+type PressProps = Parameters<typeof NativePress>[0];
+// 웹에서는 줄이는 움직임을 브라우저에 맡긴다. 버튼이 많은 목록도 가볍다.
+const MOVE = { transitionProperty: 'transform', transitionDuration: '120ms' } as ViewStyle;
+export const Press = (p: PressProps) => (native ? <NativePress {...p} /> : <WebPress {...p} />);
+const WebPress = ({ children, onPress, style, label, role = 'button', selected, checked, scale = 0.97, disabled }: PressProps) => (
+  <Pressable disabled={disabled} onPress={onPress} accessibilityRole={role} accessibilityLabel={label} aria-selected={selected} aria-checked={checked}>
+    {({ pressed }) => <View style={[style, MOVE, pressed && { transform: [{ scale }] }]}>{children}</View>}
+  </Pressable>
+);
 /** 누르면 살짝 작아지는 버튼 */
-export function Press({ children, onPress, style, label, role = 'button', selected, checked, scale = 0.97, disabled }: {
+function NativePress({ children, onPress, style, label, role = 'button', selected, checked, scale = 0.97, disabled }: {
   children: ReactNode; onPress: () => void; style?: StyleProp<ViewStyle>; label?: string; disabled?: boolean;
   role?: 'button' | 'tab' | 'switch' | 'radio' | 'link'; selected?: boolean; checked?: boolean; scale?: number;
 }) {

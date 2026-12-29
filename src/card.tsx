@@ -1,72 +1,89 @@
-import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { memo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { eventArt } from './art';
 import { dayName } from './calendar';
-import type { FreeEvent } from './feed';
+import { beside, type FreeEvent } from './feed';
 import { Icon, type IconName } from './icon';
+import { Photo } from './photo';
 import { eventLeft, Heart, useKm, WHO } from './rows';
-import { useApp } from './state';
+import { useApp, type Page } from './state';
 import { EDGE, useTheme } from './theme';
 import { Art, isUrgent, Press, Sub, T } from './ui';
 import { shortDate } from './when';
 
 /** 행사 포스터. 사진이 없거나 열리지 않으면 종류에 맞는 그림을 보여 준다. */
-export function Poster({ e, w, h, round = 14 }: { e: FreeEvent; w: number; h: number; round?: number }) {
+export function Poster({ e, w, h, round = 14, big }: { e: FreeEvent; w: number; h: number; round?: number; /** 상세 화면의 선명한 사진 */ big?: boolean }) {
   const t = useTheme();
   const [bad, setBad] = useState('');
-  const ok = !!e.img && bad !== e.img;
+  const [first, setFirst] = useState(true);
+  // 줄인 사진이 열리지 않으면 원래 사진을 한 번 더 받아 본다.
+  const uri = beside((big || !first ? e.img : e.thumb || e.img) ?? '');
+  const ok = !!uri && bad !== uri;
   return (
     <View style={{ width: w, height: h, borderRadius: round, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? t.card : t.tint }}>
-      {ok ? <Image source={{ uri: e.img }} onError={() => setBad(e.img!)} style={{ width: w, height: h }} resizeMode="cover" aria-hidden /> : <Art name={eventArt(e)} size={Math.min(w, h) * 0.56} />}
+      {ok ? <Photo uri={uri} w={w} h={h} whole={e.whole} onBad={() => (first && !big && e.thumb && e.thumb !== e.img ? setFirst(false) : setBad(uri))} /> : <Art name={eventArt(e)} size={Math.min(w, h) * 0.56} />}
+      {ok && e.venue && <View style={s.venue}><T as="tiny" style={{ color: '#FFFFFF', fontWeight: '600' }}>장소 사진</T></View>}
     </View>
   );
 }
-const KINDS: [string, RegExp][] = [['전시', /전시|미술/], ['공연', /공연|콘서트|클래식|국악|무용|연극|뮤지컬|음악|오페라/], ['축제', /축제/], ['체험', /체험|교육|강좌/], ['영화', /영화/]];
+const KINDS: [string, RegExp][] = [['연극', /연극/], ['뮤지컬', /뮤지컬|오페라/], ['무용', /무용|발레/], ['국악', /국악/], ['클래식', /클래식|독주|독창/], ['콘서트', /콘서트|음악|대중/], ['어린이', /아동/], ['공연', /공연/], ['전시', /전시|미술/], ['축제', /축제/], ['팝업', /팝업/], ['체험', /체험|교육|강좌/], ['영화', /영화/]];
 export const kindOf = (e: FreeEvent) => KINDS.find(([, r]) => r.test(e.kind))?.[0] ?? '기타';
+/** 공연 탭에 모으는 것 */
+export const SHOW = ['연극', '뮤지컬', '콘서트', '클래식', '국악', '무용', '어린이', '공연'];
+export const isShow = (e: FreeEvent) => SHOW.includes(kindOf(e));
 /** 카운트다운, 불꽃놀이, 해맞이처럼 이맘때만 하는 것 */
-export const isSeason = (e: FreeEvent) => /카운트다운|불꽃|타종|제야|해맞이|해넘이|일출/.test(e.title);
+export const isSeason = (e: FreeEvent) => /카운트다운|불꽃|타종|제야|해맞이|해넘이|일출/.test(e.name);
 export const spanText = (e: FreeEvent) => (e.starts === e.ends ? dayName(e.starts) : `${shortDate(e.starts)} ~ ${shortDate(e.ends)}`);
 const shortTime = (v: string) => v.match(/\d{1,2}:\d{2}(?:\s*[~-]\s*\d{1,2}:\d{2})?/)?.[0].replace(/\s/g, '') ?? '';
 
-const Tag = ({ text, hot, strong }: { text: string; hot?: boolean; strong?: boolean }) => {
+const Tag = ({ text, on, hot }: { text: string; on?: boolean; hot?: boolean }) => {
   const t = useTheme();
-  return <View style={[s.tag, { backgroundColor: strong ? t.accent : hot ? t.tint : t.card }]}><T as="tiny" style={{ fontSize: 12, lineHeight: 16, color: strong ? t.onAccent : hot ? t.hot : t.sub, fontWeight: '700' }}>{text}</T></View>;
+  return <View style={[s.tag, { backgroundColor: on ? t.accent : hot ? t.tint : t.card }]}><T as="tiny" style={{ fontSize: 12, lineHeight: 16, color: on ? t.onAccent : hot ? t.hot : t.sub, fontWeight: '700' }}>{text}</T></View>;
+};
+/** 무료는 살구색, 유료는 검은 바탕에 금액. 어디서나 같은 모양으로 보여 준다. */
+export const Cost = ({ e }: { e: FreeEvent }) => {
+  const t = useTheme();
+  return <View style={[s.tag, { backgroundColor: e.free ? t.accent : e.cost === '요금 확인' ? t.card : t.ink }]}><T as="tiny" style={{ fontSize: 12, lineHeight: 16, fontWeight: '800', color: e.free ? t.onAccent : e.cost === '요금 확인' ? t.sub : t.bg }}>{e.cost || '요금 확인'}</T></View>;
 };
 const Line = ({ icon, text }: { icon: IconName; text: string }) => { const t = useTheme(); return <View style={s.line}><Icon name={icon} size={14} color={t.mute} /><Sub numberOfLines={1} style={s.fill}>{text}</Sub></View>; };
 
 /** 구인 앱의 공고처럼 한눈에 읽히는 행사 카드. 왼쪽은 포스터, 오른쪽은 마감, 제목, 장소, 날짜, 꼬리표. */
 export function EventCard({ e }: { e: FreeEvent }) {
-  const t = useTheme();
   const { now, open } = useApp();
-  const km = useKm(e), left = eventLeft(e, now), time = shortTime(e.time);
+  return <EventBody e={e} km={useKm(e)} left={eventLeft(e, now)} open={open} />;
+}
+// 찜이나 시계처럼 이 카드와 상관없는 것이 바뀔 때는 다시 그리지 않는다.
+const EventBody = memo(function EventBody({ e, km, left, open }: { e: FreeEvent; km: string; left: string; open: (p: Page) => void }) {
+  const t = useTheme();
+  const time = shortTime(e.time);
   const where = [km || (e.sido === '서울' ? e.gu : `${e.sido} ${e.gu}`), e.spot].filter(Boolean).join(' · ');
-  const tags = [e.fee ? '무료' : '요금 확인', ...WHO.filter(([k]) => k !== 'all' && e.withs?.includes(k)).map(([, l]) => l)].slice(0, 4);
+  const tags = WHO.filter(([k]) => k !== 'all' && e.withs?.includes(k)).map(([, l]) => l);
   return (
     <View style={[s.card, { borderColor: t.line }]}>
-      <Press onPress={() => open({ kind: 'event', id: e.id })} scale={0.98} label={`${e.name}, ${left}, ${where}`} style={s.in}>
+      <Press onPress={() => open({ kind: 'event', id: e.id })} scale={0.98} label={`${e.name}, ${e.cost || '요금 확인'}, ${left}, ${where}`} style={s.in}>
         <Poster e={e} w={92} h={122} />
         <View style={s.text}>
-          <View style={s.tags}><Tag text={left} strong={isUrgent(left)} hot={!isUrgent(left)} /><Tag text={kindOf(e)} /></View>
+          <View style={s.tags}><Cost e={e} /><Tag text={left} hot={isUrgent(left)} /><Tag text={kindOf(e)} /></View>
           <T as="row" numberOfLines={2} style={s.title}>{e.name}</T>
           <Line icon="pin" text={where} />
           <Line icon="calendar" text={[spanText(e), time].filter(Boolean).join('  ')} />
-          <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: t.hot, fontWeight: '600' }}>{tags.join(' · ')}</Sub>
+          {!!tags.length && <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: t.hot, fontWeight: '600' }}>{tags.join(' · ')}</Sub>}
         </View>
       </Press>
       <View style={s.heart}><Heart id={e.id} name={e.name} /></View>
     </View>
   );
-}
+});
 /** 옆으로 넘겨 보는 포스터 */
-export function PosterCard({ e }: { e: FreeEvent }) {
+export function PosterCard({ e, h = 146 }: { e: FreeEvent; h?: number }) {
   const { now, open } = useApp();
   const left = eventLeft(e, now);
   return (
     <Press onPress={() => open({ kind: 'event', id: e.id })} label={`${e.name}, ${left}`} style={{ width: 118 }}>
-      <Poster e={e} w={118} h={146} round={16} />
-      <View style={s.badge}><Tag text={left} strong={isUrgent(left)} hot={!isUrgent(left)} /></View>
+      <Poster e={e} w={118} h={h} round={16} />
+      <View style={s.badge}><Cost e={e} /></View>
       <T as="small" numberOfLines={1} style={{ marginTop: 6, fontWeight: '600' }}>{e.name}</T>
-      <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>{e.sido === '서울' ? e.gu : `${e.sido} ${e.gu}`}</Sub>
+      <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>{`${left} · ${e.sido === '서울' ? e.gu : e.sido}`}</Sub>
     </Press>
   );
 }
@@ -80,5 +97,6 @@ const s = StyleSheet.create({
   title: { lineHeight: 23, fontWeight: '700' },
   line: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   heart: { position: 'absolute', right: -11, top: 4 },
+  venue: { position: 'absolute', right: 6, bottom: 6, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: '#00000099' },
   badge: { position: 'absolute', left: 8, top: 8 },
 });

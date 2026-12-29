@@ -7,14 +7,17 @@ import type { Brand, FreeEvent, Market } from './feed';
 import { marketOn, nextMarketDays, plusDays } from './market';
 import { naverMap, type Place } from './naver';
 import { useApp } from './state';
+import { TOSS } from './host';
+import { tossOpen } from './toss';
 import { useTheme } from './theme';
 import { Art, bump, native, Press, Row } from './ui';
 import { brandState, distanceKm, eventToday, kmLabel, leftLabel, NEED, shortDate, urgency, type Now } from './when';
 
-export const openLink = (url: string) => (native ? WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url)) : Linking.openURL(url));
+export const openLink = (url: string) => (TOSS ? tossOpen(url).catch(() => {}) : native ? WebBrowser.openBrowserAsync(url).catch(() => Linking.openURL(url)) : Linking.openURL(url));
 /** 네이버 지도 앱을 열고, 앱이 없으면 네이버 지도 웹을 연다. */
 export const openMap = (p: Place) => {
   const m = naverMap(p);
+  if (TOSS) return tossOpen(m.web).catch(() => {});
   return native ? Linking.openURL(m.app).catch(() => Linking.openURL(m.web)) : Linking.openURL(m.web);
 };
 export const startLabel = (d: string) => `${shortDate(d)} 시작`;
@@ -49,7 +52,7 @@ export function BrandRow({ b }: { b: Brand }) {
 }
 
 /** 이 행사 정보를 준 곳 */
-export const sourceOf = (e: FreeEvent) => (e.id.startsWith('pick-') ? '주최 측 발표와 보도로 직접 확인' : e.id.startsWith('seoul-') ? '서울문화포털' : e.id.startsWith('kcisa-') ? '한눈에보는문화정보' : e.id.startsWith('fest-') ? '전국문화축제표준데이터' : '전국공연행사정보표준데이터');
+export const sourceOf = (e: FreeEvent) => (e.id.startsWith('pick-') ? '주최 측 발표와 보도로 직접 확인' : e.id.startsWith('seoul-') ? '서울문화포털' : e.id.startsWith('kto-') ? '한국관광공사' : e.id.startsWith('kcisa-') ? '한눈에보는문화정보' : e.id.startsWith('fest-') ? '전국문화축제표준데이터' : '전국공연행사정보표준데이터');
 export function eventLeft(e: FreeEvent, now: Now) {
   if (e.sure === false) return '날짜 확인 필요';
   if (e.ends < now.today) return '끝났어요';

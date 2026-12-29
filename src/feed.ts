@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { TOSS } from './host';
+import { getKept, keep } from './keep';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
@@ -17,7 +19,9 @@ export type FreeEvent = {
   ends: string; time: string; who: string; added: string; closed: number[];
   holidayOff: boolean; link: string; lat?: number; lon?: number;
   name: string; spot: string; sido: string; addr: string; fee: string; host: string; phone: string; about: string;
-  /** 포스터 주소 */ img?: string;
+  /** 포스터 주소. thumb는 목록에 쓰는 작은 것 */ img?: string; thumb?: string;
+  /** 사진을 준 곳. venue면 행사가 아니라 장소의 사진이다. */ by?: string; byLink?: string; venue?: boolean; /** 자를 수 없는 사진 */ whole?: boolean;
+  /** 무료인지, 카드에 쓰는 요금 */ free?: boolean; cost?: string;
   withs?: string[]; asOf?: string;
   /** false면 날짜를 직접 확인하지 못한 행사. 오늘 열린다고 말하지 않는다. */
   sure?: boolean; checked?: string;
@@ -38,6 +42,8 @@ const host = Constants.expoConfig?.hostUri;
 const URL = process.env.EXPO_PUBLIC_FEED_URL ?? (Platform.OS === 'web' ? '/feed.json' : host ? `http://${host}/feed.json` : '');
 const KEY = 'feed-v2';
 
+/** 줄인 사진처럼 목록과 같은 곳에 있는 파일의 주소 */
+export const beside = (p: string) => (p.startsWith('/') ? URL.replace(/\/feed\.json.*$/, '') + p : p);
 export async function loadFeed(): Promise<{ feed: Feed; offline: boolean }> {
   try {
     if (!URL) throw new Error('목록 주소가 없습니다');
@@ -49,17 +55,19 @@ export async function loadFeed(): Promise<{ feed: Feed; offline: boolean }> {
   } catch (e) {
     const saved = await AsyncStorage.getItem(KEY);
     if (saved) return { feed: JSON.parse(saved), offline: true };
+    // 토스판에는 만들 때의 목록이 함께 담겨 있다.
+    if (TOSS && URL !== '/feed.json') return { feed: (await (await fetch('/feed.json')).json()) as Feed, offline: true };
     throw e;
   }
 }
 
 export async function readSet(key: string): Promise<string[]> {
-  try { return JSON.parse((await AsyncStorage.getItem(key)) ?? '[]'); } catch { return []; }
+  try { return JSON.parse((await getKept(key)) ?? '[]'); } catch { return []; }
 }
 export const writeSet = (key: string, v: string[]) =>
-  AsyncStorage.setItem(key, JSON.stringify(v)).catch(() => {});
+  keep(key, JSON.stringify(v));
 
 export async function readText(key: string) {
-  try { return await AsyncStorage.getItem(key); } catch { return null; }
+  try { return await getKept(key); } catch { return null; }
 }
-export const writeText = (key: string, v: string) => AsyncStorage.setItem(key, v).catch(() => {});
+export const writeText = (key: string, v: string) => keep(key, v);

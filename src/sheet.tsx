@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { useBack } from './back';
 import { Icon } from './icon';
 import { SORTS, useHere } from './screens';
 import { useApp } from './state';
@@ -27,9 +28,10 @@ export function Sheet({ bottom }: { bottom: number }) {
     },
     onPanResponderTerminate: () => Animated.spring(v, { toValue: 1, bounciness: 0, useNativeDriver: native }).start(),
   })).current;
-  if (!sheet) return null;
   const on = (k: typeof sort) => sort === k || (sheet === 'markets' && k === 'end' && sort !== 'near');
   const close = () => Animated.timing(v, { toValue: 0, duration: 180, useNativeDriver: native }).start(() => setSheet(null));
+  useBack(!!sheet, close);
+  if (!sheet) return null;
   const pick = (k: typeof sort) => {
     tick();
     close();

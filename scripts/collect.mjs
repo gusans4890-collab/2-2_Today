@@ -8,13 +8,16 @@ import { culture } from './culture.mjs';
 import { readKey } from './key.mjs';
 import { publicData } from './public-data.mjs';
 import { addWeather, toAreas } from './weather.mjs';
+import { cost } from './cost.mjs';
+import { tour } from './tour.mjs';
+import { addThumbs } from './thumbs.mjs';
 import { whoWith } from './with.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = 'https://data.seoul.go.kr/dataList/dataView.do';
 const ROWS = 1000;
 const PAGES = 5; // 최근 등록된 5,000건
-const AHEAD_DAYS = 14;
+const AHEAD_DAYS = 30;
 
 export const seoulDate = (d = new Date()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(d);
@@ -121,7 +124,8 @@ export function toEvent(r) {
     link,
     sido: '서울',
     addr: '',
-    fee: clean(r.USE_FEE) || '무료',
+    fee: clean(r.USE_FEE).replace(/^null$/, '') || (reallyFree(r) ? '무료' : ''),
+    ...cost(clean(r.USE_FEE), reallyFree(r)),
     host: clean(r.ORG_NAME),
     // 개인 휴대전화로 보이는 번호는 싣지 않는다.
     phone: clean(r.INQUIRY).match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '',
@@ -148,8 +152,9 @@ export async function collect({ quick = false } = {}) {
     const rows = parseRows(await res.text());
     rowsRead += rows.length;
     for (const r of rows) {
-      if (!reallyFree(r)) continue;
       const e = toEvent(r);
+      // 온라인으로만 하는 것은 갈 수 있는 행사가 아니다.
+      if (/온라인|팟캐스트|연장 운영 안내/.test(e.title) || /온라인/.test(e.place)) continue;
       if (!e.title || !e.link || e.ends < today || e.starts > limit) continue;
       if (!seen.has(e.id)) seen.set(e.id, e);
     }
@@ -166,30 +171,43 @@ export async function collect({ quick = false } = {}) {
   const wide = key ? await culture(key, path.join(root, 'data/culture-cache.json'), today, limit, quick ? { most: 0 } : {}).catch((e) => { console.error('[전국 행사]', e.message); return []; }) : [];
   const live = (e) => e.ends >= today && e.starts <= addDays(today, 45);
   // 공공자료에 없는 큰 행사는 주최 측 발표나 보도로 확인한 것만 data/picks.json에 적는다.
-  const picks = JSON.parse(await readFile(path.join(root, 'data/picks.json'), 'utf8')).map((e) => ({ closed: [], holidayOff: false, who: '', added: e.checked, ...e }));
+  const picks = JSON.parse(await readFile(path.join(root, 'data/picks.json'), 'utf8')).map((e) => ({ closed: [], holidayOff: false, who: '', added: e.checked, host: '', phone: '', time: '', ...cost(e.fee, /^무료/.test(e.fee)), ...(e.fee ? {} : { cost: '요금 확인' }), ...e }));
   const same = new Set();
   const events = [...picks, ...seen.values(), ...wide, ...open.shows].filter((e) => {
     const k = `${e.sido}|${e.name.replace(/[^가-힣a-z0-9]/gi, '')}|${e.starts}`;
     // 날짜를 확인하지 못한 행사(sure가 false)는 싣지 않는다.
     return live(e) && e.sure !== false && (e.sido !== '서울' || /^(?:seoul|pick)-/.test(e.id)) && !same.has(k) && same.add(k);
   });
-  const areas = toAreas([...events, ...open.markets]);
+  // 같은 축제가 두 자료에 있으면 직접 확인한 것, 한국관광공사, 표준데이터 순서로 하나만 남긴다.
+  const plainName = (e) => `${e.sido}|${e.name.replace(/20\d\d년?|제\s*\d+회/g, '').replace(/[^가-힣a-z0-9]/gi, '')}`;
+  // 포스터가 없으면 손으로 고른 장소 사진을 넣는다. 찍은 사람과 이용 조건은 상세 화면에 적는다.
+  const spots = JSON.parse(await readFile(path.join(root, 'data/places.json'), 'utf8'));
+  for (const e of [...events, ...open.festivals]) {
+    const p = e.img ? null : spots.find((x) => x.spot === e.spot);
+    if (p) Object.assign(e, { img: `/place/${p.out}.webp`, thumb: `/place/${p.out}.webp`, by: `${p.by}, ${p.license}, 위키미디어 공용. 크기를 줄이고 잘랐어요`, byLink: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(p.file)}`, venue: true });
+  }
+  const bare = [...events, ...open.festivals].filter((e) => !e.img);
+  const fests = key ? await tour(key, path.join(root, 'data/tour-cache.json'), today, bare, quick ? { most: 0, photos: 0 } : {}) : [];
+  const named = new Set(events.map(plainName));
+  const festivals = [...open.festivals.filter((e) => e.sure !== false && live(e)), ...fests].filter((e) => !named.has(plainName(e)) && named.add(plainName(e)));
+  const areas = toAreas([...events, ...open.markets, ...festivals]);
   if (key) await addWeather(key, areas).catch((e) => console.error('[날씨]', e.message));
   const feed = {
     generatedAt: new Date().toISOString(),
-    source: '서울특별시 문화행사 정보(서울 열린데이터광장, 공공누리 1유형), 전국공연행사정보표준데이터(공공데이터포털)' + (wide.length ? ', 한눈에보는문화정보(한국문화정보원)' : ''),
+    source: '서울특별시 문화행사 정보(서울 열린데이터광장, 공공누리 1유형), 전국공연행사정보표준데이터(공공데이터포털)' + (wide.length ? ', 한눈에보는문화정보(한국문화정보원)' : '') + (fests.length ? ', 국문 관광정보(한국관광공사)' : ''),
     brands: items.filter((b) => !b.ends || b.ends >= today),
     weekly,
-    events: events.map((e) => ({ ...e, withs: e.withs ?? whoWith(e) })).sort((a, b) => a.ends.localeCompare(b.ends)),
-    festivals: open.festivals.filter((e) => e.sido !== '서울' && e.sure !== false && live(e)).sort((a, b) => a.starts.localeCompare(b.starts)),
+    events: events.map((e) => ({ ...cost(e.fee, /^(?:전석\s*)?무료/.test(e.fee ?? '')), ...e, withs: e.withs ?? whoWith(e) })).sort((a, b) => a.ends.localeCompare(b.ends)),
+    festivals: festivals.map((e) => ({ ...cost(e.fee, /^무료/.test(e.fee ?? '')), ...(/무료|원/.test(e.fee ?? '') ? {} : { cost: '요금 확인' }), ...e, withs: e.withs ?? whoWith(e) })).sort((a, b) => a.starts.localeCompare(b.starts)),
     markets: open.markets,
     areas,
   };
+  if (!quick) await addThumbs([...feed.events, ...feed.festivals], path.join(root, 'public/thumb')).catch((e) => console.error('[사진]', e.message));
   await mkdir(path.join(root, 'public'), { recursive: true });
   const out = path.join(root, 'public/feed.json');
   await writeFile(out + '.tmp', JSON.stringify(feed));
   await rename(out + '.tmp', out);
-  console.log(`[수집] ${rowsRead}건을 읽어 무료 행사 ${feed.events.length}건, 브랜드 혜택 ${feed.brands.length}건, 오일장 ${feed.markets.length}곳, 지역 축제 ${feed.festivals.length}건 저장`);
+  console.log(`[수집] ${rowsRead}건을 읽어 행사 ${feed.events.length}건(무료 ${feed.events.filter((e) => e.free).length}건), 브랜드 혜택 ${feed.brands.length}건, 오일장 ${feed.markets.length}곳, 지역 축제 ${feed.festivals.length}건 저장`);
   return feed;
 }
 

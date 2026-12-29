@@ -2,11 +2,14 @@ import * as Location from 'expo-location';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { loadFeed, readSet, readText, writeSet, writeText, type Feed } from './feed';
+import { TOSS } from './host';
+import { tossLocate } from './toss';
 import { order, type Point, type Sort } from './order';
 import type { Mode } from './theme';
 import { distanceKm, seoulNow } from './when';
 
-export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'markets' };
+export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'markets' };
+export type Price = 'all' | 'free' | 'paid';
 export type Toast = { id: number; text: string; undo?: () => void };
 
 function useSet(key: string) {
@@ -44,6 +47,10 @@ function useStore(open: (p: Page) => void) {
   const day = picked > now.today ? picked : now.today;
   const [wide, setWide] = useState(false);
   const [cat, setCat] = useState('전체');
+  const [showCat, setShowCat] = useState('전체');
+  // 행사는 무료부터, 공연은 유료까지 다 보여 준다.
+  const [price, setPrice] = useState<Price>('free');
+  const [showPrice, setShowPrice] = useState<Price>('all');
   const [sort, setSort] = useText<Sort>('sort', 'end');
   const [sheet, setSheet] = useState<'events' | 'markets' | null>(null);
   const [mode, setMode] = useText<Mode>('mode', 'auto');
@@ -89,6 +96,12 @@ function useStore(open: (p: Page) => void) {
     if (here) { setSort('near'); return true; }
     setWhereMsg('위치를 확인하는 중이에요');
     try {
+      if (TOSS) {
+        const p = await tossLocate();
+        if (!p) { setWhereMsg('위치 권한이 꺼져 있어요. 지역을 직접 골라 주세요.'); return false; }
+        setHere(p); setWhereMsg(''); setSort('near');
+        return true;
+      }
       const p = await Location.requestForegroundPermissionsAsync();
       if (!p.granted) { setWhereMsg('위치 권한이 꺼져 있어요. 지역을 직접 골라 주세요.'); return false; }
       const c = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -99,7 +112,7 @@ function useStore(open: (p: Page) => void) {
     } catch { setWhereMsg('지금은 위치를 확인할 수 없어요. 지역을 직접 골라 주세요.'); return false; }
   }, [here, setSort]);
 
-  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, day, setDay, wide, setWide, cat, setCat, mode, setMode, here, whereMsg, locate, leave, sort, setSort, sheet, setSheet, load, open };
+  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, day, setDay, wide, setWide, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, leave, sort, setSort, sheet, setSheet, load, open };
 }
 export type Store = ReturnType<typeof useStore>;
 const Ctx = createContext<Store | null>(null);

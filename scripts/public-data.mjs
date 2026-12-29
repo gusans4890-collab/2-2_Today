@@ -56,12 +56,12 @@ export function toFestival(r) {
   if (!title || !starts || !ends || span(starts, ends) > 92) return null;
   return { id: `fest-${title}-${starts}`, title, name: title, kind: '축제', starts, ends, time: '', who: '', fee: '', about: text(r.FSTVL_CO).split('+').join(', '), ...base(r) };
 }
-// 무료라고 적힌 짧은 공연만 쓴다. 기간이 길면 어느 날 하는지 알 수 없다.
+// 짧은 공연만 쓴다. 기간이 길면 어느 날 하는지 알 수 없다.
 export function toShow(r) {
   const starts = day(r.EVENT_START_DATE), ends = day(r.EVENT_END_DATE), title = text(r.EVENT_NM);
-  if (text(r.CHRGE_INFO) !== '무료' || !title || !starts || !ends || span(starts, ends) > 14 || /교육/.test(title)) return null;
+  if (!title || !starts || !ends || span(starts, ends) > 14 || /교육/.test(title)) return null;
   const t = [text(r.EVENT_START_TIME), text(r.EVENT_END_TIME)].filter((x) => /^\d\d:\d\d$/.test(x));
-  return { id: `show-${title}-${starts}`, title, name: title, kind: '공연', starts, ends, time: t.join('~'), who: text(r.ENTNC_AGE), fee: '무료', about: '', ...base(r) };
+  return { id: `show-${title}-${starts}`, title, name: title, kind: '공연', starts, ends, time: t.join('~'), who: text(r.ENTNC_AGE), fee: text(r.CHRGE_INFO), about: '', ...base(r) };
 }
 
 async function getAll(pk) {
