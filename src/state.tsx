@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { loadFeed, readSet, readText, writeSet, writeText, type Feed } from './feed';
 import { TOSS } from './host';
@@ -44,8 +44,13 @@ function useStore(open: (p: Page) => void) {
   const [savedWho, setWho] = useText<string>('who', 'all');
   const who = savedWho === 'kid' ? 'all' : savedWho; // 아이와는 이제 행사 화면의 묶음이다
   // 달력에서 고른 날. 비어 있으면 오늘이고, 자정이 지나면 지난 날은 오늘로 돌아온다.
-  const [picked, setDay] = useState('');
+  const [picked, putDay] = useState('');
   const day = picked > now.today ? picked : now.today;
+  // 기간을 고르면 day부터 until까지 하루라도 여는 것을 보여 준다. 비어 있으면 하루만 본다.
+  const [untilDay, setUntil] = useState('');
+  const until = untilDay > day ? untilDay : '';
+  const [ranging, setRanging] = useState(false);
+  const setDay = useCallback((d: string) => { putDay(d); setUntil(''); }, []);
   const [wide, setWide] = useState(false);
   const [cat, setCat] = useState('전체');
   const [showCat, setShowCat] = useState('전체');
@@ -89,30 +94,41 @@ function useStore(open: (p: Page) => void) {
     return () => { clearInterval(clock); clearInterval(again); sub.remove(); };
   }, [load]);
 
-  const setRegion = useCallback((r: string) => { putRegion(r); setGu(''); setHere(null); setWhereMsg(''); }, [putRegion, setGu]);
-  const leave = useCallback(() => { setHere(null); setWhereMsg(''); }, []);
+  // 현위치를 쓸지만 기억하고 위치 자체는 적어 두지 않는다. 한 번 허용하면 열 때마다 묻지 않고 다시 켠다.
+  const leave = useCallback(() => { setHere(null); setWhereMsg(''); writeText('near', 'off'); }, []);
+  const setRegion = useCallback((r: string) => { putRegion(r); setGu(''); leave(); }, [putRegion, setGu, leave]);
   /** 현위치를 켜고 가까운순으로 바꾼다. 거절하면 false를 돌려주어 지역을 고르게 한다. */
   const locate = useCallback(async () => {
     if (here) { setSort('near'); return true; }
     setWhereMsg('위치를 확인하는 중이에요');
+    const denied = () => { setWhereMsg('위치 권한이 꺼져 있어요. 지역을 직접 골라 주세요.'); writeText('near', 'off'); return false; };
     try {
       if (TOSS) {
         const p = await tossLocate();
-        if (!p) { setWhereMsg('위치 권한이 꺼져 있어요. 지역을 직접 골라 주세요.'); return false; }
-        setHere(p); setWhereMsg(''); setSort('near');
+        if (!p) return denied();
+        setHere(p); setWhereMsg(''); setSort('near'); writeText('near', 'on');
         return true;
       }
       const p = await Location.requestForegroundPermissionsAsync();
-      if (!p.granted) { setWhereMsg('위치 권한이 꺼져 있어요. 지역을 직접 골라 주세요.'); return false; }
+      if (!p.granted) return denied();
       const c = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       setHere({ lat: c.coords.latitude, lon: c.coords.longitude });
       setWhereMsg('');
       setSort('near');
+      writeText('near', 'on');
       return true;
     } catch { setWhereMsg('지금은 위치를 확인할 수 없어요. 지역을 직접 골라 주세요.'); return false; }
   }, [here, setSort]);
+  /** 스스로 끄거나 거절한 적이 없으면 현위치를 켠다. 처음 한 번만 휴대폰이 허용할지 묻는다. */
+  const begun = useRef(false);
+  const autoLocate = useCallback(async () => {
+    if (begun.current) return;
+    begun.current = true;
+    if ((await readText('near')) !== 'off') locate();
+  }, [locate]);
+  useEffect(() => { if (welcomed) autoLocate(); }, [welcomed, autoLocate]);
 
-  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, day, setDay, wide, setWide, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, leave, sort, setSort, load, open };
+  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, day, setDay, until, setUntil, ranging, setRanging, wide, setWide, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, autoLocate, leave, sort, setSort, load, open };
 }
 export type Store = ReturnType<typeof useStore>;
 const Ctx = createContext<Store | null>(null);

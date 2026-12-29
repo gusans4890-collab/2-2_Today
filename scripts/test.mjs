@@ -195,4 +195,8 @@ assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.co
   const l = fixKnown(['가나 축제', '다 축제', '라 축제'].map((title) => ({ title, name: title, starts: '2026-12-01', sure: true })), k);
   assert.deepEqual(l.map((e) => [e.name, e.sure]), [['가나 정원', true], ['라 축제', true]]);
 }
+{
+  const { yearEnd } = await import('../src/when.ts');
+  assert.deepEqual(['2026-12-29', '2027-01-01', '2027-01-02', '2027-11-30', '2027-12-01'].map(yearEnd), ['2027-01-01', '2027-01-01', '', '', '2028-01-01']);
+}
 console.log('통과');

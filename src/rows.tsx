@@ -70,7 +70,7 @@ export function marketNext(m: Market, now: Now) {
 export const MarketRow = memo(function MarketRow({ m }: { m: Market }) {
   const { now, open } = useApp();
   const km = useKm(m);
-  return <Row tile={m.days.slice(0, 2).join('·')} title={m.name} strong={marketNext(m, now)} sub={[km, m.sido, m.city].filter(Boolean).join(' ')} onPress={() => open({ kind: 'market', id: m.id })} inset={20} side={<Heart id={m.id} name={m.name} />} />;
+  return <Row tile={m.days.slice(0, 2).join('·')} title={m.name} strong={km ? `현위치에서 ${km}` : marketNext(m, now)} sub={[km && `· ${marketNext(m, now)} ·`, m.sido, m.city].filter(Boolean).join(' ')} onPress={() => open({ kind: 'market', id: m.id })} inset={20} side={<Heart id={m.id} name={m.name} />} />;
 });
 
 export const WHO: [string, string, ArtName][] = [['all', '전체', 'all'], ['kid', '아이와', 'kid'], ['family', '가족', 'family'], ['couple', '커플', 'couple'], ['parents', '부모님', 'parents']];

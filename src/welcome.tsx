@@ -10,12 +10,13 @@ import { Big, Card, Choices, native, Press, Sub, T, tick, Toggle } from './ui';
 /** 처음 켰을 때 한 번만 나오는 안내. 지역과 멤버십을 고르며, 건너뛰어도 된다. */
 export function Welcome({ top, bottom }: { top: number; bottom: number }) {
   const t = useTheme();
-  const { region, setRegion, here, locate, leave, whereMsg, mine, toggleMine, endWelcome } = useApp();
+  const { region, setRegion, here, locate, autoLocate, leave, whereMsg, mine, toggleMine, endWelcome } = useApp();
   const [step, setStep] = useState(0);
   const v = useRef(new Animated.Value(1)).current;
   const out = useRef(new Animated.Value(1)).current;
   const go = (n: number) => {
     tick();
+    if (n === 1) autoLocate();
     v.setValue(0);
     setStep(n);
     Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
