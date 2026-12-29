@@ -31,4 +31,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const by = {};
   for (const e of [...feed.events, ...feed.festivals]) { const k = e.id.split('-')[0]; by[k] = (by[k] ?? 0) + 1; }
   console.log(`[올릴 것] 행사와 축제 ${count(feed)}건(${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(', ')}), 시장 ${feed.markets.length}곳, 작은 사진 ${used.size}장, 날씨 ${feed.areas.filter((a) => a.sky).length}곳`);
+  if (!process.env.DATA_GO_KR_KEY) console.log('::warning::인증키(DATA_GO_KR_KEY)가 없어 전국 행사와 날씨가 빠졌습니다');
+  else for (const [k, name] of [['kcisa', '전국 행사'], ['kto', '한국관광공사 축제']]) if (!by[k]) console.log(`::warning::${name}가 한 건도 들어오지 않았습니다`);
 }
