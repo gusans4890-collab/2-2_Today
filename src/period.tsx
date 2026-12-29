@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { dayName, daysIn, monthAfter, OFF, weekdayOf } from './calendar';
 import { plusDays } from './market';
@@ -29,16 +29,25 @@ export function Period({ of, at, close }: { of: 'events' | 'shows' | 'markets'; 
     for (let m = today.slice(0, 7); m <= last.slice(0, 7); m = monthAfter(m, 1)) out.push(m);
     return out;
   }, [today, last]);
-  const n = useMemo(() => {
-    const b = to || from;
-    return of === 'markets' ? sorted(marketsIn(app.feed!.markets, from, b), app).length : pickEvents({ ...app, day: from, until: b > from ? b : '' }, { shows: of === 'shows' }).length;
-  }, [from, to, of]);
+  const sum = (a: string, b: string) => (of === 'markets' ? sorted(marketsIn(app.feed!.markets, a, b), app) : pickEvents({ ...app, day: a, until: b > a ? b : '' }, { shows: of === 'shows' })).length;
+  const n = useMemo(() => sum(from, to || from), [from, to, of]);
   const apply = () => { app.setDay(from); app.setUntil(to > from ? to : ''); close(); };
+  // 날마다 몇 개인지는 화면이 다 들어온 뒤에 며칠씩 나누어 세어 넘어오는 움직임이 끊기지 않게 한다.
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let d = today, id = setTimeout(function some() {
+      const got: Record<string, number> = {};
+      for (let i = 0; i < 6 && d <= last; i++, d = plusDays(d, 1)) got[d] = sum(d, d);
+      setCounts((x) => ({ ...x, ...got }));
+      if (d <= last) id = setTimeout(some, 16);
+    }, 380);
+    return () => clearTimeout(id);
+  }, []);
   const unit = of === 'markets' ? '시장' : of === 'shows' ? '공연' : '행사';
   const end = (label: string, d: string, k: 'from' | 'to') => (
-    <View style={s.fill}><Press role="tab" selected={edit === k} label={`${label} ${d ? dayName(d) : '날짜 선택'}, 바꾸기`} onPress={() => { tick(); setEdit(k); }} style={[s.end, { backgroundColor: edit === k ? t.bg : t.card, borderColor: edit === k ? t.ink : t.card }]}>
+    <View style={s.fill}><Press role="tab" selected={edit === k} label={`${label} ${d ? dayName(d) : '하루만'}, 바꾸기`} onPress={() => { tick(); setEdit(k); }} style={[s.end, { backgroundColor: edit === k ? t.bg : t.card, borderColor: edit === k ? t.ink : t.card }]}>
       <T as="tiny" style={{ color: t.sub }}>{label}</T>
-      <T as="row" style={{ fontWeight: '700', color: d ? t.ink : t.mute }}>{d ? dayName(d).replace('요일', '') : '날짜 선택'}</T>
+      <T as="row" style={{ fontWeight: '700', color: d ? t.ink : t.sub }}>{d ? dayName(d).replace('요일', '') : '하루만'}</T>
     </Press></View>
   );
   return (
@@ -50,7 +59,7 @@ export function Period({ of, at, close }: { of: 'events' | 'shows' | 'markets'; 
           <View key={m}>
             <T as="row" style={s.month}>{`${+m.slice(0, 4)}년 ${+m.slice(5)}월`}</T>
             {weeks(m, today, last).map((r) => <View key={r[0]} style={s.row}>{r.map((d) => (d.startsWith(m)
-              ? <View key={d} style={s.fill}><Cell d={d} off={d < today || d > last} now={d === today} pick={pick} at={d === from ? (to && to !== from ? 'start' : 'one') : d === to ? 'end' : from && to && d > from && d < to ? 'mid' : ''} /></View>
+              ? <View key={d} style={s.fill}><Cell d={d} off={d < today || d > last} now={d === today} count={counts[d] ?? 0} pick={pick} at={d === from ? (to && to !== from ? 'start' : 'one') : d === to ? 'end' : from && to && d > from && d < to ? 'mid' : ''} /></View>
               : <View key={d} style={s.fill} />))}</View>)}
           </View>
         ))}
@@ -67,11 +76,11 @@ function weeks(m: string, today: string, last: string) {
   for (let d = plusDays(`${m}-01`, -weekdayOf(`${m}-01`)); d <= end && d <= last; d = plusDays(d, 7)) if (plusDays(d, 6) >= today) rows.push(Array.from({ length: 7 }, (_, i) => plusDays(d, i)));
   return rows;
 }
-const Cell = memo(function Cell({ d, off, now, at, pick }: { d: string; off: boolean; now: boolean; at: '' | 'one' | 'start' | 'mid' | 'end'; pick: (d: string) => void }) {
+const Cell = memo(function Cell({ d, off, now, at, count, pick }: { d: string; off: boolean; now: boolean; count: number; at: '' | 'one' | 'start' | 'mid' | 'end'; pick: (d: string) => void }) {
   const t = useTheme();
   const w = weekdayOf(d), name = OFF[d], end = at !== '' && at !== 'mid';
   const color = off ? t.mute : end ? t.onAccent : name || w === 0 ? (t.dark ? '#FF9C8F' : '#C2362B') : w === 6 ? (t.dark ? '#8FBAFF' : '#2A5FB4') : t.ink;
-  const note = at === 'start' ? '시작' : at === 'end' ? '끝' : now ? '오늘' : name && !off ? name.replace(' 연휴', '').replace('새해 첫날', '새해').slice(0, 5) : ' ';
+  const note = at === 'start' ? '시작' : at === 'end' ? '끝' : now ? '오늘' : name && !off ? name.replace(' 연휴', '').replace('새해 첫날', '새해').slice(0, 5) : count && !off ? `${count}` : ' ';
   return (
     <Press role="radio" checked={at !== ''} disabled={off} scale={0.94} label={`${dayName(d)}${now ? ' 오늘' : ''}${name ? ` ${name}` : ''}`} onPress={() => pick(d)} style={s.cell}>
       {(at === 'start' || at === 'mid' || at === 'end') && <View style={[s.band, { backgroundColor: t.tint, left: at === 'start' ? '50%' : 0, right: at === 'end' ? '50%' : 0 }]} />}

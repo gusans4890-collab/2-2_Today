@@ -83,5 +83,5 @@ export function distanceKm(a: { lat: number; lon: number }, b: { lat?: number; l
 }
 export const kmLabel = (k: number) => (k < 1 ? `${Math.max(1, Math.round(k * 10)) * 100}m` : `${k.toFixed(k < 10 ? 1 : 0)}km`);
 
-/** 연말연시 묶음이 끝나는 날(새해 첫날). 12월 1일부터 새해 첫날까지만 있고, 그 밖에는 비어 있어 묶음이 사라진다. */
+/** 연말연시 행사를 맨 위에 두는 마지막 날(새해 첫날). 12월 1일부터 새해 첫날까지만 있고 그 밖에는 비어 있다. */
 export const yearEnd = (today: string) => (today.slice(5, 7) === '12' ? `${+today.slice(0, 4) + 1}-01-01` : today.slice(5) === '01-01' ? today : '');

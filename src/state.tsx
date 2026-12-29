@@ -49,6 +49,8 @@ function useStore(open: (p: Page) => void) {
   const until = untilDay > day ? untilDay : '';
   const setDay = useCallback((d: string) => { putDay(d); setUntil(''); }, []);
   const [cat, setCat] = useState('전체');
+  // 축제만 보는 지역. 여행 갈 곳을 둘러볼 때 앱 전체의 지역이 바뀌지 않게 따로 둔다.
+  const [fest, setFest] = useState('');
   const [showCat, setShowCat] = useState('전체');
   // 언제나 무료부터 보여 주고, 유료는 따로 모아 둔다.
   const [price, setPrice] = useState<Price>('free');
@@ -124,7 +126,7 @@ function useStore(open: (p: Page) => void) {
   }, [locate]);
   useEffect(() => { if (welcomed) autoLocate(); }, [welcomed, autoLocate]);
 
-  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, day, setDay, until, setUntil, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, autoLocate, leave, sort, setSort, load, open };
+  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, day, setDay, until, setUntil, cat, setCat, fest, setFest, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, autoLocate, leave, sort, setSort, load, open };
 }
 export type Store = ReturnType<typeof useStore>;
 const Ctx = createContext<Store | null>(null);
