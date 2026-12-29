@@ -100,7 +100,7 @@ function Page({ poster, id, art, over, title, strong, text, facts, main, map, fo
   poster?: FreeEvent; id: string; art?: ArtName; over: string; title: string; strong: string; text?: string; facts: Fact[]; main?: [string, () => void]; map?: () => void; foot?: string; extra?: ReactNode;
 }) {
   const t = useTheme();
-  const { saved, save } = useApp();
+  const { saved, save, open } = useApp();
   const on = saved.includes(id);
   return (
     <View style={s.fill}>
@@ -113,7 +113,9 @@ function Page({ poster, id, art, over, title, strong, text, facts, main, map, fo
               <T as="head" style={{ marginTop: 4 }} accessibilityRole="header">{title}</T>
               <T as="row" style={{ color: isUrgent(strong) ? t.hot : t.sub, marginTop: 8 }}>{strong}</T>
             </View>
-            {poster ? <Poster big e={poster} w={120} h={160} round={18} /> : art && <Art name={art} size={104} />}
+            {poster ? (poster.img
+              ? <Press label="포스터 크게 보기" onPress={() => { tick(); open({ kind: 'poster', id }); }}><Poster big e={poster} w={120} h={160} round={18} /><T as="tiny" style={{ color: t.sub, textAlign: 'center', marginTop: 5, fontWeight: '600' }}>크게 보기</T></Press>
+              : <Poster big e={poster} w={120} h={160} round={18} />) : art && <Art name={art} size={104} />}
           </View>
           {!!text && <About text={text} />}
         </View>

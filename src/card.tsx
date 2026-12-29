@@ -27,6 +27,20 @@ export function Poster({ e, w, h, round = 14, big }: { e: FreeEvent; w: number; 
     </View>
   );
 }
+/** 포스터를 자르지 않고 화면 가득 보여 준다. 시간, 출연, 예매 안내가 포스터에만 적힌 행사가 많다. */
+export function PosterView({ id }: { id: string }) {
+  const { feed } = useApp();
+  const t = useTheme();
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [bad, setBad] = useState(false);
+  const e = feed!.events.find((x) => x.id === id) ?? feed!.festivals.find((x) => x.id === id);
+  return (
+    <View style={s.view} onLayout={(x) => setBox({ w: x.nativeEvent.layout.width, h: x.nativeEvent.layout.height - 34 })}>
+      {!!e?.img && !bad && box.w > 0 && <Photo uri={beside(e.img)} w={box.w} h={box.h} whole onBad={() => setBad(true)} />}
+      {bad && <T style={{ color: t.sub, textAlign: 'center', marginTop: 80 }}>지금은 사진을 불러올 수 없어요</T>}
+    </View>
+  );
+}
 const KINDS: [string, RegExp][] = [['연극', /연극/], ['뮤지컬', /뮤지컬|오페라/], ['무용', /무용|발레/], ['국악', /국악/], ['클래식', /클래식|독주|독창/], ['콘서트', /콘서트|음악|대중/], ['어린이', /아동/], ['공연', /공연/], ['전시', /전시|미술/], ['축제', /축제/], ['팝업', /팝업/], ['체험', /체험|교육|강좌/], ['영화', /영화/]];
 export const kindOf = (e: FreeEvent) => KINDS.find(([, r]) => r.test(e.kind))?.[0] ?? '기타';
 /** 공연 탭에 모으는 것 */
@@ -94,6 +108,7 @@ export function PosterCard({ e, w = 118, h = 146, plate }: { e: FreeEvent; w?: n
   );
 }
 const s = StyleSheet.create({
+  view: { flex: 1, paddingBottom: 34 },
   fill: { flex: 1 },
   card: { marginHorizontal: EDGE, borderBottomWidth: StyleSheet.hairlineWidth },
   in: { flexDirection: 'row', gap: 14, paddingVertical: 14 },

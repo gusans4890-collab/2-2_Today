@@ -8,7 +8,7 @@ import { order, type Point, type Sort } from './order';
 import type { Mode } from './theme';
 import { distanceKm, seoulNow } from './when';
 
-export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'period'; of: 'events' | 'shows' | 'markets'; at: 'from' | 'to' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'shows' | 'markets' };
+export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'poster'; id: string } | { kind: 'period'; of: 'events' | 'shows' | 'markets'; at: 'from' | 'to' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'shows' | 'markets' };
 export type Price = 'all' | 'free' | 'paid';
 export type Toast = { id: number; text: string; undo?: () => void };
 
