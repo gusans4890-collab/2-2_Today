@@ -39,23 +39,22 @@ export function Wed() {
   const { feed, now, open } = useApp();
   const { date, movie } = nextWednesday(now.today);
   const free = feed!.weekly.filter((w) => w.weekday === 3);
-  const special = [...feed!.events, ...feed!.festivals].filter((e) => e.starts <= date && e.ends >= date && /문화가\s*있는\s*날|문화요일/.test(e.title + e.about));
-  const shows = feed!.events.filter((e) => isShow(e) && eventToday(e, { today: date, minutes: 0, weekday: 3 })).sort((a, b) => +!!b.free - +!!a.free);
+  const special = [...feed!.events, ...feed!.festivals].filter((e) => e.free && e.starts <= date && e.ends >= date && /문화가\s*있는\s*날|문화요일/.test(e.title + e.about));
+  const shows = feed!.events.filter((e) => e.free && isShow(e) && !special.includes(e) && eventToday(e, { today: date, minutes: 0, weekday: 3 }));
   return (
     <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
       <T as="title" style={s.wedTitle}>{`${shortDate(date)} 수요일`}</T>
       <Sub style={s.wedSub}>매주 수요일은 문화가 있는 날이에요. 혜택은 곳마다 달라요.</Sub>
-      {movie && <Row art="ticket" title="영화 1만 원" strong="오후 5시부터 9시 사이에 시작하는 영화" sub="" more="CGV, 롯데시네마, 메가박스. 청소년 8천 원" inset={20} />}
       {free.map((w) => <Row key={w.id} art="museum" title={`${w.brand} ${w.title}`} strong={w.time ? w.time.replace('~', '부터 ') + '까지' : '매주 수요일'} sub="" more={w.note} onPress={() => openLink(w.link)} inset={20} right={<Next />} />)}
       {!!special.length && <><Head text="이날 특별 행사" />{special.map((e) => <EventCard key={e.id} e={e} />)}</>}
-      {!!shows.length && <><Head text="이날 볼 수 있는 공연" />{shows.slice(0, 12).map((e) => <EventCard key={e.id} e={e} />)}</>}
+      {!!shows.length && <><Head text="이날 무료 공연" />{shows.slice(0, 12).map((e) => <EventCard key={e.id} e={e} />)}</>}
+      {movie && <><Head text="할인" /><Row art="ticket" title="영화 1만 원" strong="오후 5시부터 9시 사이에 시작하는 영화" sub="" more="CGV, 롯데시네마, 메가박스. 청소년 8천 원" inset={20} /></>}
       <Foot>영화 할인은 매달 둘째와 마지막 수요일에만 하고 특별관은 빠질 수 있어요. 극장과 시설 사정에 따라 달라질 수 있어요.</Foot>
     </ScrollView>
   );
 }
 
-const PEOPLE = [['all', '상관없어요'], ['family', '가족'], ['couple', '커플'], ['parents', '부모님']] as const;
-/** 지역, 함께 갈 사람, 순서를 한 곳에서 고른다. */
+/** 지역과 순서를 한 곳에서 고른다. */
 export function Filter({ of, close }: { of: 'events' | 'shows' | 'markets'; close: () => void }) {
   const app = useApp();
   const { feed, region, gu, here } = app;
@@ -76,7 +75,6 @@ export function Filter({ of, close }: { of: 'events' | 'shows' | 'markets'; clos
         <View style={s.gap} />
         <Choices items={['전국', ...REGIONS]} value={here ? '' : region || '전국'} onChange={(r) => app.setRegion(r === '전국' ? '' : r)} />
         {gus.length > 1 && !here && <><Head text={`${region} 어디쯤이에요?`} /><Choices items={['전체', ...gus]} value={gu || '전체'} onChange={(g) => app.setGu(g === '전체' ? '' : g)} /></>}
-        {of !== 'markets' && <><Head text="누구와 가요?" /><Choices items={PEOPLE.map(([, l]) => l)} value={PEOPLE.find(([k]) => k === app.who)?.[1] ?? '상관없어요'} onChange={(l) => app.setWho(PEOPLE.find(([, x]) => x === l)![0])} /></>}
         {!here && <><Head text="어떤 순서로 볼까요?" /><Choices items={sorts.map(([, l]) => l)} value={sorts.find(([k]) => k === app.sort)?.[1] ?? sorts[0][1]} onChange={(l) => app.setSort(sorts.find(([, x]) => x === l)![0])} /></>}
       </ScrollView>
       <View style={[s.actions, { backgroundColor: t.bg }]}><View style={s.fill}><Big text={of !== 'markets' ? `${of === 'shows' ? '공연' : '행사'} ${count}개 보기` : `시장 ${count}곳에서 보기`} onPress={close} /></View></View>
@@ -174,7 +172,7 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
     return <Page id={id} art="market" over={`${m.sido} ${m.city}`} title={m.name} strong={marketNext(m, now)} facts={[
       ['장날', `날짜가 ${m.days.map((d) => d % 10).join(', ')}로 끝나는 날`],
       ['다음 장날', nextMarketDays(m.days, now.today, 4).map(shortDate).join(', ')],
-      ['주소', m.addr, map, '네이버 지도에서 보기'], ['거리', away(m)],
+      ['주소', m.addr, undefined, away(m)],
       ['파는 것', m.sells.join(', ')], ['점포', m.shops ? `${m.shops}곳` : ''], ['화장실', m.toilet ? '있어요' : ''], ['주차장', m.parking ? '있어요' : ''],
       ['평소', m.always ? '장날이 아니어도 문을 여는 상설 시장이에요' : ''],
     ]} map={map} foot={`${marketOn(m.days, now.today) === 'maybe' ? '31일에는 쉬는 곳이 있으니 꼭 확인해 주세요. ' : ''}${shortDate(m.asOf)} 기준 자료예요. 명절이나 날씨에 따라 장이 쉴 수 있어요.`} />;
@@ -191,16 +189,14 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
   return <Page poster={e} id={id} over={[e.kind, `${e.sido} ${e.gu}`].join(', ')} title={e.name} strong={eventLeft(e, now)} text={e.about} facts={[
     [e.sure === false ? '등록된 날짜' : '날짜', e.starts === e.ends ? day(e.starts) : `${shortDate(e.starts)}부터 ${shortDate(e.ends)}까지`],
     ['시간', e.time], ['쉬는 날', closedText(e.closed, now)],
-    ['장소', e.place, real ? map : undefined, real ? '네이버 지도에서 보기' : undefined],
-    ['주소', e.addr, real && e.addr ? map : undefined], ['거리', away(e)],
-    ['출연', e.cast ?? ''], ['대상', e.who], ['요금', paid ? '자료에 없어요. 가기 전에 확인해 주세요' : e.fee],
+    ['장소', e.place || e.addr, undefined, [e.place && !e.addr.includes(e.place) ? e.addr : '', away(e)].filter(Boolean).join('\n')],
+    ['출연', e.cast ?? ''], ['대상', /^(?:누구나|전체|전 ?연령|제한 ?없음|모두|시민 누구나)/.test(e.who) && e.who.length < 14 ? '' : e.who], ['요금', paid ? '자료에 없어요. 가기 전에 확인해 주세요' : e.fee],
     ['안내', book && e.link ? '공식 안내 보기' : '', () => openLink(e.link)],
-    ['주최', e.host], ['출처', `${sourceOf(e)}, ${shortDate(e.asOf || e.added)} 등록${e.checked && !e.id.startsWith('pick-') ? `. ${shortDate(e.checked)}에 날짜를 다시 확인했어요` : ''}`], ['문의', e.phone, e.phone ? () => Linking.openURL(`tel:${e.phone}`) : undefined],
-    [e.venue ? '장소 사진' : '사진', e.by ?? '', e.byLink ? () => openLink(e.byLink!) : undefined],
-    ['확인한 날', e.id.startsWith('pick-') ? shortDate(e.checked ?? '') : ''],
+    ['주최', e.host], ['문의', e.phone, e.phone ? () => Linking.openURL(`tel:${e.phone}`) : undefined],
+    [e.venue ? '장소 사진' : '사진', e.byLink ? e.by ?? '' : '', () => openLink(e.byLink!)],
     ['전체 이름', e.title !== e.name ? e.title : ''],
   ]} main={book ?? (e.link ? [e.id.startsWith('pick-') && !/go\.kr|lwt|countdownbusan/.test(e.link) ? '안내 기사 보기' : '공식 안내 보기', () => openLink(e.link)] : undefined)} map={real ? map : undefined}
-    foot={`${e.sure === false ? '오래전에 등록된 계획이라 날짜가 바뀌었거나 취소됐을 수 있어요. 가기 전에 꼭 확인해 주세요. ' : ''}${book ? '자리와 요금은 예매하는 곳에서 확인해 주세요.' : '예약이 필요할 수 있으니 공식 안내를 확인해 주세요.'}`} />;
+    foot={`${e.sure === false ? '오래전에 등록된 계획이라 날짜가 바뀌었거나 취소됐을 수 있어요. 가기 전에 꼭 확인해 주세요. ' : ''}${book ? '자리와 요금은 예매하는 곳에서 확인해 주세요.' : '예약이 필요할 수 있으니 공식 안내를 확인해 주세요.'} ${sourceOf(e)}, ${shortDate(e.asOf || e.added)} 등록.${e.checked ? ` ${shortDate(e.checked)}에 확인했어요.` : ''}${e.by && !e.byLink ? ` 사진: ${e.by}` : ''}`} />;
 }
 const Gone = () => <View style={s.gone}><T as="row">이미 끝났어요</T></View>;
 

@@ -12,6 +12,7 @@ import { tossEntry } from './src/toss';
 import { Icon } from './src/icon';
 import { FindEvent, FindMarket } from './src/find';
 import { Detail, Filter, Standing, Wed } from './src/pages';
+import { Period } from './src/period';
 import { Events, Markets, My, SavedList, Today } from './src/screens';
 import { StoreProvider, useApp, type Page } from './src/state';
 import { shareOf, share } from './src/share';
@@ -24,7 +25,7 @@ if (native) SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'today' | 'events' | 'shows' | 'markets' | 'my';
 const TABS = [['today', '오늘', 'gift'], ['events', '행사', 'calendar'], ['shows', '공연', 'mask'], ['markets', '장날', 'store'], ['my', '마이', 'person']] as const;
-const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '쿠폰과 혜택', filter: '필터', saved: '찜', wed: '문화가 있는 날', find: '찾기' };
+const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '쿠폰과 혜택', filter: '지역과 순서', period: '기간 고르기', saved: '찜', wed: '문화가 있는 날', find: '찾기' };
 
 export default function App() {
   const { width, height } = useWindowDimensions();
@@ -206,7 +207,7 @@ function Pushed({ page, top, w, still, under, front, pop }: {
         <T as="row">{TITLE[page.kind]}</T>
         {link ? <Press label="공유하기" onPress={() => share(link, say)} style={s.back}><Icon name="share" size={24} color={t.ink} /></Press> : <View style={s.back} />}
       </View>
-      {page.kind === 'standing' ? <Standing /> : page.kind === 'saved' ? <SavedList /> : page.kind === 'wed' ? <Wed /> : page.kind === 'find' ? (page.of === 'events' ? <FindEvent /> : <FindMarket />) : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
+      {page.kind === 'standing' ? <Standing /> : page.kind === 'saved' ? <SavedList /> : page.kind === 'wed' ? <Wed /> : page.kind === 'find' ? (page.of === 'events' ? <FindEvent /> : <FindMarket />) : page.kind === 'period' ? <Period of={page.of} at={page.at} close={back} /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
     </Animated.View>
   );
 }

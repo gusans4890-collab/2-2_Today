@@ -73,7 +73,6 @@ export const MarketRow = memo(function MarketRow({ m }: { m: Market }) {
   return <Row tile={m.days.slice(0, 2).join('·')} title={m.name} strong={km ? `현위치에서 ${km}` : marketNext(m, now)} sub={[km && `· ${marketNext(m, now)} ·`, m.sido, m.city].filter(Boolean).join(' ')} onPress={() => open({ kind: 'market', id: m.id })} inset={20} side={<Heart id={m.id} name={m.name} />} />;
 });
 
-export const WHO: [string, string, ArtName][] = [['all', '전체', 'all'], ['kid', '아이와', 'kid'], ['family', '가족', 'family'], ['couple', '커플', 'couple'], ['parents', '부모님', 'parents']];
 const s = StyleSheet.create({
   heart: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
 });

@@ -31,9 +31,10 @@ export const kindOf = (e: FreeEvent) => KINDS.find(([, r]) => r.test(e.kind))?.[
 /** 공연 탭에 모으는 것 */
 export const SHOW = ['연극', '뮤지컬', '콘서트', '클래식', '국악', '무용', '어린이', '공연'];
 export const isShow = (e: FreeEvent) => SHOW.includes(kindOf(e));
-/** 화면에서 고르는 묶음. 몇 개 없는 종류는 비슷한 것끼리 합친다. */
-export const SHOW_CATS = ['연극', '뮤지컬', '콘서트', '클래식', '국악·무용', '어린이', '기타'];
-export const groupOf = (e: FreeEvent) => { const k = kindOf(e); return k === '국악' || k === '무용' ? '국악·무용' : k === '공연' || k === '영화' ? '기타' : k; };
+/** 화면에서 고르는 묶음. 자료마다 콘서트와 클래식을 섞어 적어 음악 하나로 묶고, 몇 개 없는 종류(기타)는 전체에서만 보여 준다. */
+export const SHOW_CATS = ['연극', '뮤지컬', '음악'];
+const GROUP: Record<string, string> = { 콘서트: '음악', 클래식: '음악', 국악: '음악', 팝업: '체험', 무용: '기타', 어린이: '기타', 공연: '기타', 영화: '기타' };
+export const groupOf = (e: FreeEvent) => { const k = kindOf(e); return GROUP[k] ?? k; };
 /** 카운트다운, 불꽃놀이, 해맞이처럼 이맘때만 하는 것 */
 export const isSeason = (e: FreeEvent) => /카운트다운|불꽃|타종|제야|해맞이|해넘이|일출/.test(e.name);
 export const spanText = (e: FreeEvent) => (e.starts === e.ends ? dayName(e.starts) : `${shortDate(e.starts)} ~ ${shortDate(e.ends)}`);

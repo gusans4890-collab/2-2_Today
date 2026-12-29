@@ -22,8 +22,10 @@ const near = (a, b) => {
 export function twins(a, b) {
   if (a.sido !== b.sido || a.starts > b.ends || b.starts > a.ends || !near(a, b)) return false;
   const [x, y] = [core(a), core(b)];
-  const [short, long] = x.length < y.length ? [x, y] : [y, x];
-  if (short.length >= 4 && long.includes(short)) return true;
+  const [short, whole] = x.length < y.length ? [x, y] : [y, x];
+  if (short.length >= 4 && whole.includes(short)) return true;
+  // 같은 곳에서 두 달 넘게 똑같은 날짜로 하면 이름이 많이 달라도 하나다.
+  if (a.starts === b.starts && a.ends === b.ends && Date.parse(a.ends) - Date.parse(a.starts) > 60 * 864e5 && a.place && strip(a.place) === strip(b.place) && alike(x, y) >= 0.2) return true;
   // 날짜까지 똑같으면 이름이 반만 닮아도 같은 행사로 본다.
   return alike(x, y) >= (a.starts === b.starts && a.ends === b.ends ? 0.45 : 0.7);
 }

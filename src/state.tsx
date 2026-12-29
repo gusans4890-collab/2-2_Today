@@ -8,7 +8,7 @@ import { order, type Point, type Sort } from './order';
 import type { Mode } from './theme';
 import { distanceKm, seoulNow } from './when';
 
-export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'shows' | 'markets' };
+export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'period'; of: 'events' | 'shows' | 'markets'; at: 'from' | 'to' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'shows' | 'markets' };
 export type Price = 'all' | 'free' | 'paid';
 export type Toast = { id: number; text: string; undo?: () => void };
 
@@ -41,17 +41,13 @@ function useStore(open: (p: Page) => void) {
   const [savedRegion, putRegion] = useText<string>('region', '');
   const region = REGIONS.includes(savedRegion) ? savedRegion : '';
   const [gu, setGu] = useText<string>('gu', '');
-  const [savedWho, setWho] = useText<string>('who', 'all');
-  const who = savedWho === 'kid' ? 'all' : savedWho; // 아이와는 이제 행사 화면의 묶음이다
   // 달력에서 고른 날. 비어 있으면 오늘이고, 자정이 지나면 지난 날은 오늘로 돌아온다.
   const [picked, putDay] = useState('');
   const day = picked > now.today ? picked : now.today;
   // 기간을 고르면 day부터 until까지 하루라도 여는 것을 보여 준다. 비어 있으면 하루만 본다.
   const [untilDay, setUntil] = useState('');
   const until = untilDay > day ? untilDay : '';
-  const [ranging, setRanging] = useState(false);
   const setDay = useCallback((d: string) => { putDay(d); setUntil(''); }, []);
-  const [wide, setWide] = useState(false);
   const [cat, setCat] = useState('전체');
   const [showCat, setShowCat] = useState('전체');
   // 언제나 무료부터 보여 주고, 유료는 따로 모아 둔다.
@@ -124,11 +120,11 @@ function useStore(open: (p: Page) => void) {
   const autoLocate = useCallback(async () => {
     if (begun.current) return;
     begun.current = true;
-    if ((await readText('near')) !== 'off') locate();
+    if ((await readText('near')) !== 'off' && !(await locate())) setWhereMsg(''); // 스스로 켠 것이 안 되면 조용히 넘어간다.
   }, [locate]);
   useEffect(() => { if (welcomed) autoLocate(); }, [welcomed, autoLocate]);
 
-  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, day, setDay, until, setUntil, ranging, setRanging, wide, setWide, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, autoLocate, leave, sort, setSort, load, open };
+  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, day, setDay, until, setUntil, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, autoLocate, leave, sort, setSort, load, open };
 }
 export type Store = ReturnType<typeof useStore>;
 const Ctx = createContext<Store | null>(null);
