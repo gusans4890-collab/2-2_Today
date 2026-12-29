@@ -42,7 +42,7 @@ export type Feed = {
 // 개발 중 아이폰에서는 앱을 보내 주는 PC에서 목록도 함께 받는다.
 const host = Constants.expoConfig?.hostUri;
 /** 날마다 새로 모은 목록이 올라오는 곳(.github/workflows/feed.yml) */
-const DAILY = 'https://raw.githubusercontent.com/gusans4890-collab/2-2_Today/feed/feed.json';
+const DAILY = 'https://raw.githubusercontent.com/gusans4890-collab/2-2_Today/refs/heads/feed/feed.json';
 const URL = process.env.EXPO_PUBLIC_FEED_URL ?? (TOSS ? DAILY : Platform.OS === 'web' ? '/feed.json' : host ? `http://${host}/feed.json` : '');
 const KEY = 'feed-v2';
 

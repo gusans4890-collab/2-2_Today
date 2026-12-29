@@ -79,16 +79,17 @@ function useStore(open: (p: Page) => void) {
     setLoading(true);
     try {
       const r = await loadFeed();
-      setFeed(r.feed); setOffline(r.offline); setFailed(false);
+      setFeed((old) => (old?.generatedAt === r.feed.generatedAt ? old : r.feed)); setOffline(r.offline); setFailed(false);
     } catch { setFailed(true); }
     setNow(seoulNow());
     setLoading(false);
   }, []);
   useEffect(() => {
+    let at = Date.now(); // 목록은 하루 세 번 바뀌므로 잠깐 나갔다 올 때마다 다시 받지 않는다.
     load();
     const clock = setInterval(() => setNow(seoulNow()), 30e3);
-    const again = setInterval(load, 10 * 60e3);
-    const sub = AppState.addEventListener('change', (x) => { if (x === 'active') load(); });
+    const again = setInterval(load, 60 * 60e3);
+    const sub = AppState.addEventListener('change', (x) => { if (x === 'active' && Date.now() - at > 10 * 60e3) { at = Date.now(); load(); } });
     return () => { clearInterval(clock); clearInterval(again); sub.remove(); };
   }, [load]);
 

@@ -18,11 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
       - run: npm ci --no-audit --no-fund
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: |
             data/culture-cache.json
@@ -35,7 +35,7 @@ jobs:
         run: node scripts/collect.mjs
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         if: always()
         with:
           path: |
@@ -48,7 +48,7 @@ jobs:
         run: node scripts/publish.mjs out
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-          LAST: https://raw.githubusercontent.com/${{ github.repository }}/feed/feed.json
+          LAST: https://raw.githubusercontent.com/${{ github.repository }}/refs/heads/feed/feed.json
       - name: 올리기
         working-directory: out
         run: |
