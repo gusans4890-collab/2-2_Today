@@ -199,4 +199,17 @@ assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.co
   const { yearEnd } = await import('../src/when.ts');
   assert.deepEqual(['2026-12-29', '2027-01-01', '2027-01-02', '2027-11-30', '2027-12-01'].map(yearEnd), ['2027-01-01', '2027-01-01', '', '', '2028-01-01']);
 }
+{
+  const { prices, cost } = await import('./cost.mjs');
+  assert.deepEqual([prices('3만 5천원'), prices('4만 4천원, 5만원'), prices('3만5,000원'), prices('3만~5만원'), prices('10,000~20,000원'), prices('5천원'), prices('R석 55,000원 / S석 4만원')], [[35000], [44000, 50000], [35000], [30000, 50000], [10000, 20000], [5000], [55000, 40000]]);
+  assert.equal(cost('전석 5만 5천 원').cost, '55,000원');
+  const { plain } = await import('./culture.mjs');
+  assert.deepEqual(['뮤지컬 &amp;lt;불편한 편의점&amp;gt;', '가&amp;lt;br/&amp;gt;나', 'A &amp;amp;times; B', 'M&uuml;ller &#8211; x', '&lt;LOVE&gt;'].map(plain), ['뮤지컬 〈불편한 편의점〉', '가 나', 'A × B', 'Müller – x', '〈LOVE〉']);
+  const { twins } = await import('./twin.mjs');
+  const e = (title, starts, ends, lat = 37.5, lon = 127) => ({ title, starts, ends, lat, lon, sido: '서울' });
+  assert(twins(e('서울컨템포콰이어 제10회 정기연주회', '2026-12-29', '2026-12-29'), e('제10회 서울컨템포콰이어 정기연주회', '2026-12-29', '2026-12-29')));
+  assert(twins(e('[강남문화재단] 강남심포니오케스트라 제121회 정기연주회 [2027 신년음악회]', '2027-01-20', '2027-01-20'), e('강남심포니 신년음악회', '2027-01-20', '2027-01-20')));
+  assert(!twins(e('마포문화재단 신년음악회', '2027-01-20', '2027-01-20'), e('강남심포니 신년음악회', '2027-01-20', '2027-01-20')));
+  assert(!twins(e('2026 서울라이트 광화문', '2026-12-11', '2027-01-10'), e('서울라이트 DDP 겨울', '2026-12-17', '2026-12-31', 37.567, 127.09)));
+}
 console.log('통과');

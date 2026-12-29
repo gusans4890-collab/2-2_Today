@@ -1,6 +1,9 @@
 // 요금 칸을 읽어 카드에 쓸 짧은 말로 바꾼다. 괄호 안의 할인과 부가 설명은 보지 않는다.
-const num = (s) => { const m = s.match(/^(?:(\d+)만)?(?:(\d+)천)?$/); return m && (m[1] || m[2]) ? (+m[1] || 0) * 1e4 + (+m[2] || 0) * 1e3 : +s.replace(/,/g, ''); };
-export const prices = (fee = '') => [...fee.replace(/\([^)]*\)/g, ' ').replace(/(\d[\d,]*)\s*[~∼-]\s*(?=\d[\d,]*\s*원)/g, '$1원 ').matchAll(/(\d+만(?:\d+천)?|\d+천|\d[\d,]*)\s*원/g)].map((m) => num(m[1])).filter((n) => n >= 100);
+// "3만 5천원", "3만5,000원"처럼 띄어 쓰거나 섞어 쓴 것도 한 값으로 읽는다.
+const AMOUNT = /(?:(\d+)\s*만\s*(?:(\d+)\s*천|(\d[\d,]*))?|(\d+)\s*천|(\d[\d,]*))\s*원/g;
+const n = (v) => +(v ?? '0').replace(/,/g, '');
+export const prices = (fee = '') => [...fee.replace(/\([^)]*\)/g, ' ').replace(/(\d\s*[만천]?)\s*[~∼-]\s*(?=\d[\d,]*\s*(?:만|천|원))/g, '$1원 ').matchAll(AMOUNT)]
+  .map(([, man, cheon, rest, only, plain]) => n(man) * 1e4 + n(cheon ?? only) * 1e3 + n(rest ?? plain)).filter((v) => v >= 100);
 /** 무료면 free, 아니면 가장 낮은 값 */
 export function cost(fee, free) {
   if (free) return { free: true, cost: '무료' };

@@ -56,7 +56,7 @@ export function Calendar({ value, onChange, last, count }: { value: string; onCh
     if (!ranging) return onChange(d);
     if (half && d > value) { setUntil(d); setHalf(false); } else { onChange(d); setHalf(true); }
   }, [ranging, half, value, onChange, setUntil]);
-  const toggle = () => { tick(); setHalf(false); setUntil(''); setRanging(!ranging); };
+  const toggle = () => { tick(); setHalf(false); setUntil(''); if (ranging) onChange(today); setRanging(!ranging); };
   const days = until ? Math.round((Date.parse(until) - Date.parse(value)) / 864e5) + 1 : 0;
   const clamp = (d: string) => (d < today ? today : d > last ? last : d);
   const step = (k: number) => { tick(); onChange(clamp(wide ? `${monthAfter(month, k)}-01` : plusDays(week[0], k * 7))); };

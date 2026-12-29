@@ -9,8 +9,15 @@ const API = 'https://apis.data.go.kr/B553457/cultureinfo';
 const MAX_DETAILS = 2500; // 하루 한도 10,000번 안에서 여러 번 모을 수 있게 한다.
 const GAP = 1200;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const unescape = (s) => s.replace(/^<!\[CDATA\[|\]\]>$/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&middot;/g, '·').replace(/&[lr]squo;/g, "'").replace(/&[lr]dquo;/g, '"').replace(/&amp;/g, '&');
-const plain = (s) => unescape(unescape(unescape(s ?? ''))).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+const NAMED = { lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', middot: '·', bull: '•', lsquo: "'", rsquo: "'", ldquo: '"', rdquo: '"', times: '×', ndash: '–', mdash: '—', hellip: '…', deg: '°', amp: '&', copy: '©', reg: '®', trade: '™', szlig: 'ß', oslash: 'ø', aelig: 'æ', eth: 'ð' };
+const MARK = { uml: '\u0308', acute: '\u0301', grave: '\u0300', circ: '\u0302', tilde: '\u0303', cedil: '\u0327', ring: '\u030a' };
+const unescape = (s) => s.replace(/^<!\[CDATA\[|\]\]>$/g, '')
+  .replace(/&#(x[\da-f]+|\d+);/gi, (m, v) => { const c = v[0].toLowerCase() === 'x' ? parseInt(v.slice(1), 16) : +v; return c > 31 && c < 0x110000 ? String.fromCodePoint(c) : ' '; })
+  .replace(/&([a-z])(uml|acute|grave|circ|tilde|cedil|ring);/gi, (m, c, k) => (c + MARK[k.toLowerCase()]).normalize('NFC'))
+  .replace(/&([a-z]+);/gi, (m, k) => NAMED[k.toLowerCase()] ?? m);
+// 꺾쇠는 글의 꾸밈(<br>)일 때도 있고 작품 이름(<불편한 편의점>)일 때도 있다. 꾸밈만 지우고 이름은 〈〉로 남긴다.
+const TAG = /<!--[\s\S]*?-->|<\/?(?:a|b|i|u|p|br|hr|em|ol|ul|li|td|th|tr|h[1-6]|dl|dt|dd|div|img|span|font|table|tbody|thead|strong|style|script|center|iframe|o:p|col|colgroup|sup|sub|section|article|figure|small|strike|s)(?:\s[^>]*)?\/?>/gi;
+export const plain = (s) => unescape(unescape(unescape(s ?? ''))).replace(TAG, ' ').replace(/<([^<>]+)>/g, '〈$1〉').replace(/\s+/g, ' ').trim();
 export const parseItems = (xml) => [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map(([, body]) =>
   Object.fromEntries([...body.matchAll(/<(\w+)>([\s\S]*?)<\/\1>/g)].map(([, k, v]) => [k, plain(v)])));
 const one = (xml, tag) => plain(xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1]);
@@ -90,7 +97,8 @@ export async function culture(key, file, today, until, { most = MAX_DETAILS, wai
   }
   const want = [...list.values()].filter((x) => x.seq);
   // 예전에 저장한 것에는 사진 주소가 없어 목록에 있는 것을 채운다.
-  for (const x of want) if (cache[x.seq] && x.thumbnail) cache[x.seq].thumbnail ||= x.thumbnail;
+  // 이름도 목록에 있는 것으로 새로 맞춘다. 예전에는 꺾쇠 안의 작품 이름이 지워진 채 저장됐다.
+  for (const x of want) if (cache[x.seq]) { if (x.thumbnail) cache[x.seq].thumbnail ||= x.thumbnail; if (x.title) cache[x.seq].title = x.title; }
   const todo = want.filter((x) => !cache[x.seq]).slice(0, most);
   // 빨리 물으면 포털이 429로 거절하므로 하나씩 천천히 읽고, 거절당하면 더 오래 쉰다.
   const why = {};

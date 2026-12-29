@@ -10,6 +10,7 @@ import { readKey } from './key.mjs';
 import { publicData } from './public-data.mjs';
 import { addWeather, toAreas } from './weather.mjs';
 import { cost } from './cost.mjs';
+import { twins } from './twin.mjs';
 import { tour } from './tour.mjs';
 import { addThumbs } from './thumbs.mjs';
 import { whoWith } from './with.mjs';
@@ -178,7 +179,8 @@ export async function collect({ quick = false } = {}) {
   // 서울은 두 자료에 다 있는 행사가 많다. 앞말과 기호를 뗀 이름이 겹치고 날짜도 겹치면 서울시 자료만 남긴다.
   const core = (e) => e.title.replace(/^\s*(?:\[[^\]]*\]\s*(?=\S))+/, '').replace(/연극|뮤지컬|콘서트|전시|대학로|내한공연|앵콜|20\d\d/g, '').replace(/[^가-힣a-z0-9]/gi, '').toLowerCase();
   const mine = [...picks, ...seen.values()].filter((e) => e.sido === '서울').map((e) => [core(e), e]);
-  const twice = (e) => { const c = core(e); return e.sido === '서울' && c.length >= 2 && mine.some(([m, x]) => (m === c || (Math.min(m.length, c.length) >= 4 && (m.includes(c) || c.includes(m)))) && x.starts <= e.ends && e.starts <= x.ends); };
+  const first = [...picks, ...seen.values()];
+  const twice = (e) => { const c = core(e); return first.some((x) => twins(x, e)) || e.sido === '서울' && c.length >= 2 && mine.some(([m, x]) => (m === c || (Math.min(m.length, c.length) >= 4 && (m.includes(c) || c.includes(m)))) && x.starts <= e.ends && e.starts <= x.ends); };
   const same = new Set();
   const events = [...picks, ...seen.values(), ...wide, ...open.shows].filter((e) => {
     const k = `${e.sido}|${e.name.replace(/[^가-힣a-z0-9]/gi, '')}|${e.starts}`;
@@ -200,7 +202,7 @@ export async function collect({ quick = false } = {}) {
   for (const e of [...open.festivals, ...fests].filter((e) => e.sure !== false && live(e))) {
     // 해맞이는 자료마다 이름이 달라, 같은 날 같은 구에서 하면 같은 행사로 본다.
     const sun = (x) => /해맞이|일출/.test(x.name) && x.starts === x.ends;
-    const twin = kept.find((x) => (plainName(x) === plainName(e) && (!x.sido || !e.sido || x.sido === e.sido)) || (e.gu && sun(x) && sun(e) && x.gu === e.gu && x.sido === e.sido && x.starts === e.starts));
+    const twin = kept.find((x) => (plainName(x) === plainName(e) && (!x.sido || !e.sido || x.sido === e.sido)) || twins(x, e) || (e.gu && sun(x) && sun(e) && x.gu === e.gu && x.sido === e.sido && x.starts === e.starts));
     if (!twin) { kept.push(e); festivals.push(e); continue; }
     if (e.img && (!twin.img || twin.venue)) { delete twin.venue; delete twin.byLink; Object.assign(twin, { img: e.img, thumb: e.thumb, by: e.by, ...(e.whole ? { whole: true } : {}) }); }
     if (!twin.sido) Object.assign(twin, { sido: e.sido, gu: e.gu });
