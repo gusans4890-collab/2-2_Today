@@ -12,7 +12,8 @@ export const tidyKey = (v) => {
   if (!k.includes('%')) return k;
   try { return decodeURIComponent(k); } catch { return k; }
 };
-export const readKey = async () => { try { return tidyKey(await readFile(keyFile, 'utf8')); } catch { return ''; } };
+/** GitHub에서 모을 때는 저장소의 비밀 값을 쓴다. */
+export const readKey = async () => { if (process.env.DATA_GO_KR_KEY) return tidyKey(process.env.DATA_GO_KR_KEY); try { return tidyKey(await readFile(keyFile, 'utf8')); } catch { return ''; } };
 export const saveKey = async (k) => {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await writeFile(keyFile, tidyKey(k), { mode: 0o600 });

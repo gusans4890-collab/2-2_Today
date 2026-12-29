@@ -41,7 +41,9 @@ export type Feed = {
 
 // 개발 중 아이폰에서는 앱을 보내 주는 PC에서 목록도 함께 받는다.
 const host = Constants.expoConfig?.hostUri;
-const URL = process.env.EXPO_PUBLIC_FEED_URL ?? (Platform.OS === 'web' ? '/feed.json' : host ? `http://${host}/feed.json` : '');
+/** 날마다 새로 모은 목록이 올라오는 곳(.github/workflows/feed.yml) */
+const DAILY = 'https://raw.githubusercontent.com/gusans4890-collab/2-2_Today/feed/feed.json';
+const URL = process.env.EXPO_PUBLIC_FEED_URL ?? (TOSS ? DAILY : Platform.OS === 'web' ? '/feed.json' : host ? `http://${host}/feed.json` : '');
 const KEY = 'feed-v2';
 
 /** 줄인 사진처럼 목록과 같은 곳에 있는 파일의 주소 */
@@ -49,9 +51,15 @@ export const beside = (p: string) => (p.startsWith('/') ? URL.replace(/\/feed\.j
 export async function loadFeed(): Promise<{ feed: Feed; offline: boolean }> {
   try {
     if (!URL) throw new Error('목록 주소가 없습니다');
-    const res = await fetch(`${URL}?t=${Date.now()}`);
-    if (!res.ok) throw new Error(String(res.status));
-    const feed = (await res.json()) as Feed;
+    // 느린 곳에서도 8초 안에는 받아 둔 목록이라도 보여 준다.
+    const stop = new AbortController(), id = setTimeout(() => stop.abort(), 8000);
+    let feed: Feed;
+    try {
+      const res = await fetch(`${URL}?t=${Math.floor(Date.now() / 3e5)}`, { signal: stop.signal });
+      if (!res.ok) throw new Error(String(res.status));
+      feed = (await res.json()) as Feed;
+    } finally { clearTimeout(id); }
+    if (!feed.events?.length) throw new Error('목록이 비어 있습니다');
     AsyncStorage.setItem(KEY, JSON.stringify(feed)).catch(() => {});
     return { feed, offline: false };
   } catch (e) {

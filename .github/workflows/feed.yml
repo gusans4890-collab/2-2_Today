@@ -1,0 +1,67 @@
+# 행사 목록을 하루 세 번 새로 모아 feed 브랜치에 올린다. 앱은 거기서 목록을 받는다.
+# 전국 행사와 날씨는 저장소 비밀 값 DATA_GO_KR_KEY(공공데이터포털 인증키)가 있을 때만 들어간다.
+name: 행사 목록
+on:
+  schedule:
+    - cron: '10 21,3,9 * * *' # 한국 시간 06:10, 12:10, 18:10
+  workflow_dispatch:
+  push:
+    branches: [main, claude/app-feel]
+    paths: ['scripts/**', 'data/**', 'public/place/**', '.github/workflows/feed.yml']
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: feed
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/culture-cache.json
+            data/tour-cache.json
+            data/public.json
+            public/thumb
+          key: collect-${{ github.run_id }}
+          restore-keys: collect-
+      - name: 모으기
+        run: node scripts/collect.mjs
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            data/culture-cache.json
+            data/tour-cache.json
+            data/public.json
+            public/thumb
+          key: collect-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: 올릴 것 살피기
+        run: node scripts/publish.mjs out
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          LAST: https://raw.githubusercontent.com/${{ github.repository }}/feed/feed.json
+      - name: 올리기
+        working-directory: out
+        run: |
+          git init -q -b feed
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "행사 목록 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/${{ github.repository }}.git" feed
+        env:
+          TOKEN: ${{ github.token }}
+      # 두 달 동안 저장소가 조용하면 GitHub가 예약 실행을 끄므로 켜 둔 상태를 새로 적는다.
+      - name: 예약 이어 가기
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/feed.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -214,4 +214,12 @@ assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.co
   assert(!twins(e('마포문화재단 신년음악회', '2027-01-20', '2027-01-20'), e('강남심포니 신년음악회', '2027-01-20', '2027-01-20')));
   assert(!twins(e('2026 서울라이트 광화문', '2026-12-11', '2027-01-10'), e('서울라이트 DDP 겨울', '2026-12-17', '2026-12-31', 37.567, 127.09)));
 }
+{
+  const { wrong } = await import('./publish.mjs');
+  const feed = (n, more = {}) => ({ events: Array.from({ length: n }, (_, i) => ({ id: `seoul-${i}` })), festivals: [], markets: Array(300).fill({}), ...more });
+  assert.equal(wrong(feed(200), null), '');
+  assert.equal(wrong(feed(200), feed(300), 'ab+c/d=='), '');
+  assert(wrong(feed(10), null) && wrong(feed(100), feed(700)) && wrong(feed(200, { markets: [] }), null));
+  assert(wrong(feed(200, { source: 'x ab+c/d==' }), null, 'ab+c/d==') && wrong(feed(200, { source: 'ab%2Bc%2Fd%3D%3D' }), null, 'ab+c/d=='));
+}
 console.log('통과');
