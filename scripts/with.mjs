@@ -14,7 +14,7 @@ export function whoWith(e, theme = '') {
   const all = `${e.title} ${who}`;
   const age = minAge(who);
   const everyone = /누구나|전\s*연령|전체|시민|제한\s*없음|남녀노소/.test(who);
-  const kidTopic = KID.test(e.title) || /어린이/.test(e.place) || (KID.test(who) && !/성인/.test(who)) || /아동|가족/.test(e.kind ?? '');
+  const kidTopic = KID.test(e.title) || /어린이/.test(e.place) || (KID.test(who) && !/성인/.test(who) && !/클래식|콘서트|국악|연극|독주|독창/.test(e.kind ?? '')) || /아동|가족/.test(e.kind ?? '');
   // 온라인 행사, 단체만 받는 행사는 함께 갈 곳이 아니다.
   if (/온라인|홈페이지|서울 전역|서울시내 전역|상이$/.test(e.place) || /온라인|팟캐스트/.test(e.title) || (/단체|학급/.test(who) && !/가족/.test(who)) || NOTICE.test(e.title)) return [];
   const out = [];

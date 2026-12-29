@@ -5,7 +5,7 @@ import { dayName } from './calendar';
 import { beside, type FreeEvent } from './feed';
 import { Icon, type IconName } from './icon';
 import { Photo } from './photo';
-import { eventLeft, Heart, useKm, WHO } from './rows';
+import { eventLeft, Heart, useKm } from './rows';
 import { useApp, type Page } from './state';
 import { EDGE, useTheme } from './theme';
 import { Art, isUrgent, Press, Sub, T } from './ui';
@@ -31,6 +31,9 @@ export const kindOf = (e: FreeEvent) => KINDS.find(([, r]) => r.test(e.kind))?.[
 /** 공연 탭에 모으는 것 */
 export const SHOW = ['연극', '뮤지컬', '콘서트', '클래식', '국악', '무용', '어린이', '공연'];
 export const isShow = (e: FreeEvent) => SHOW.includes(kindOf(e));
+/** 화면에서 고르는 묶음. 몇 개 없는 종류는 비슷한 것끼리 합친다. */
+export const SHOW_CATS = ['연극', '뮤지컬', '콘서트', '클래식', '국악·무용', '어린이', '기타'];
+export const groupOf = (e: FreeEvent) => { const k = kindOf(e); return k === '국악' || k === '무용' ? '국악·무용' : k === '공연' || k === '영화' ? '기타' : k; };
 /** 카운트다운, 불꽃놀이, 해맞이처럼 이맘때만 하는 것 */
 export const isSeason = (e: FreeEvent) => /카운트다운|불꽃|타종|제야|해맞이|해넘이|일출/.test(e.name);
 export const spanText = (e: FreeEvent) => (e.starts === e.ends ? dayName(e.starts) : `${shortDate(e.starts)} ~ ${shortDate(e.ends)}`);
@@ -57,17 +60,15 @@ const EventBody = memo(function EventBody({ e, km, left, open }: { e: FreeEvent;
   const t = useTheme();
   const time = shortTime(e.time);
   const where = [km || (e.sido === '서울' ? e.gu : `${e.sido} ${e.gu}`), e.spot].filter(Boolean).join(' · ');
-  const tags = WHO.filter(([k]) => k !== 'all' && e.withs?.includes(k)).map(([, l]) => l);
   return (
     <View style={[s.card, { borderColor: t.line }]}>
       <Press onPress={() => open({ kind: 'event', id: e.id })} scale={0.98} label={`${e.name}, ${e.cost || '요금 확인'}, ${left}, ${where}`} style={s.in}>
         <Poster e={e} w={92} h={122} />
         <View style={s.text}>
-          <View style={s.tags}><Cost e={e} /><Tag text={left} hot={isUrgent(left)} /><Tag text={kindOf(e)} /></View>
+          <View style={s.tags}><Cost e={e} /><Tag text={left} hot={isUrgent(left)} /></View>
           <T as="row" numberOfLines={2} style={s.title}>{e.name}</T>
           <Line icon="pin" text={where} />
           <Line icon="calendar" text={[spanText(e), time].filter(Boolean).join('  ')} />
-          {!!tags.length && <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: t.hot, fontWeight: '600' }}>{tags.join(' · ')}</Sub>}
         </View>
       </Press>
       <View style={s.heart}><Heart id={e.id} name={e.name} /></View>

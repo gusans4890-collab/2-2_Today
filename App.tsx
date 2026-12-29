@@ -12,7 +12,6 @@ import { tossEntry } from './src/toss';
 import { Icon } from './src/icon';
 import { FindEvent, FindMarket } from './src/find';
 import { Detail, Filter, Standing, Wed } from './src/pages';
-import { Sheet } from './src/sheet';
 import { Events, Markets, My, SavedList, Today } from './src/screens';
 import { StoreProvider, useApp, type Page } from './src/state';
 import { shareOf, share } from './src/share';
@@ -123,7 +122,7 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
   return (
     <View style={[s.fill, { backgroundColor: t.bg, overflow: 'hidden' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <Animated.View aria-hidden={stack.length > 0} style={[s.fill, { transform: [{ translateX: under.interpolate({ inputRange: [0, 1], outputRange: [0, -w * 0.28] }) }] }]}>
-        {show('today', <Today top={top} goEvents={() => setTab('events')} goMarkets={() => setTab('markets')} />)}
+        {show('today', <Today top={top} goEvents={() => setTab('events')} goShows={() => setTab('shows')} goMarkets={() => setTab('markets')} />)}
         {show('events', <Events top={top} />)}
         {show('shows', <Events top={top} shows />)}
         {show('markets', <Markets top={top} />)}
@@ -142,7 +141,6 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
       {stack.map((p, i) => (
         <Pushed key={i} page={p} top={top} w={w} still={still} under={i === 0 ? under : undefined} front={i === stack.length - 1} pop={pop} />
       ))}
-      <Sheet bottom={bottom} />
       {welcomed === false && <Welcome top={top} bottom={bottom} />}
       <ToastBar bottom={stack.length ? bottom + 104 : bottom + 72} />
       {framed && (

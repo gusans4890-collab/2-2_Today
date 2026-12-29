@@ -9,6 +9,7 @@ import { BrandRow, brandLeft, eventLeft, marketNext, openLink, openMap, sourceOf
 import { pickEvents } from './screens';
 import { Cost, EventCard, isShow, Poster } from './card';
 import { nextWednesday } from './culture-day';
+import type { Sort } from './order';
 import { REGIONS, sorted, useApp } from './state';
 import { EDGE, useTheme } from './theme';
 import { Art, Big, bump, Card, Choices, Foot, Head, isUrgent, Next, Press, Row, Sub, T, tick, Toggle } from './ui';
@@ -51,14 +52,18 @@ export function Wed() {
   );
 }
 
-/** 날짜, 지역, 가까운 순을 한 곳에서 고른다. */
-export function Filter({ of, close }: { of: 'events' | 'markets'; close: () => void }) {
+const PRICES = [['all', '모두'], ['free', '무료만'], ['paid', '유료만']] as const;
+const PEOPLE = [['all', '상관없어요'], ['family', '가족'], ['couple', '커플'], ['parents', '부모님']] as const;
+/** 지역, 함께 갈 사람, 순서를 한 곳에서 고른다. */
+export function Filter({ of, close }: { of: 'events' | 'shows' | 'markets'; close: () => void }) {
   const app = useApp();
   const { feed, region, gu, here } = app;
-  const src: { sido: string; gu?: string; city?: string }[] = of === 'events' ? feed!.events : [...feed!.markets, ...feed!.festivals];
+  const [price, setPrice] = of === 'shows' ? [app.showPrice, app.setShowPrice] : [app.price, app.setPrice];
+  const src: { sido: string; gu?: string; city?: string }[] = of !== 'markets' ? feed!.events : [...feed!.markets];
   const gus = region ? [...new Set(src.filter((x) => x.sido === region).map((x) => x.gu ?? x.city ?? '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko')) : [];
-  const count = of === 'events' ? pickEvents(app).length : sorted(feed!.markets, app).length;
+  const count = of !== 'markets' ? pickEvents(app, { shows: of === 'shows' }).length : sorted(feed!.markets, app).length;
   const t = useTheme();
+  const sorts: (readonly [Sort, string])[] = [['end', of !== 'markets' ? '곧 끝나는 것부터' : '기본'], ...(of !== 'markets' ? [['new', '새로 나온 것부터'] as const] : []), ...(region ? [['near', '가까운 곳부터'] as const] : [])];
   return (
     <View style={s.fill}>
       <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
@@ -71,8 +76,11 @@ export function Filter({ of, close }: { of: 'events' | 'markets'; close: () => v
         <View style={s.gap} />
         <Choices items={['전국', ...REGIONS]} value={here ? '' : region || '전국'} onChange={(r) => app.setRegion(r === '전국' ? '' : r)} />
         {gus.length > 1 && !here && <><Head text={`${region} 어디쯤이에요?`} /><Choices items={['전체', ...gus]} value={gu || '전체'} onChange={(g) => app.setGu(g === '전체' ? '' : g)} /></>}
+        {of !== 'markets' && <><Head text="요금은요?" /><Choices items={PRICES.map(([, l]) => l)} value={PRICES.find(([k]) => k === price)![1]} onChange={(l) => setPrice(PRICES.find(([, x]) => x === l)![0])} /></>}
+        {of !== 'markets' && <><Head text="누구와 가요?" /><Choices items={PEOPLE.map(([, l]) => l)} value={PEOPLE.find(([k]) => k === app.who)?.[1] ?? '상관없어요'} onChange={(l) => app.setWho(PEOPLE.find(([, x]) => x === l)![0])} /></>}
+        {!here && <><Head text="어떤 순서로 볼까요?" /><Choices items={sorts.map(([, l]) => l)} value={sorts.find(([k]) => k === app.sort)?.[1] ?? sorts[0][1]} onChange={(l) => app.setSort(sorts.find(([, x]) => x === l)![0])} /></>}
       </ScrollView>
-      <View style={[s.actions, { backgroundColor: t.bg }]}><View style={s.fill}><Big text={of === 'events' ? `행사 ${count}개 보기` : `시장 ${count}곳에서 보기`} onPress={close} /></View></View>
+      <View style={[s.actions, { backgroundColor: t.bg }]}><View style={s.fill}><Big text={of !== 'markets' ? `${of === 'shows' ? '공연' : '행사'} ${count}개 보기` : `시장 ${count}곳에서 보기`} onPress={close} /></View></View>
     </View>
   );
 }
@@ -165,18 +173,23 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
   const paid = !e.fee; // 축제 자료에는 요금이 없다.
   const map = () => openMap({ name: e.spot || e.place, query: mapQuery(e), lat: e.lat, lon: e.lon });
   const real = hasPlace(e);
+  // 예매하는 창이 있으면 그리로 바로 가고, 유료 공연인데 주소가 없으면 이름으로 예매처를 찾아 준다.
+  const priced = !e.free && e.cost !== '요금 확인';
+  const book: [string, () => void] | undefined = e.book && (e.bookAt === 'now' || priced) ? [e.free ? '예약하기' : '예매하기', () => openLink(e.book!)]
+    : isShow(e) && priced ? ['예매처 찾기', () => openLink(`https://m.search.naver.com/search.naver?query=${encodeURIComponent(`${e.name.replace(/[\[\]《》〈〉]/g, ' ')} 예매`)}`)] : undefined;
   return <Page poster={e} id={id} over={[e.kind, `${e.sido} ${e.gu}`].join(', ')} title={e.name} strong={eventLeft(e, now)} text={e.about} facts={[
     [e.sure === false ? '등록된 날짜' : '날짜', e.starts === e.ends ? day(e.starts) : `${shortDate(e.starts)}부터 ${shortDate(e.ends)}까지`],
     ['시간', e.time], ['쉬는 날', closedText(e.closed, now)],
     ['장소', e.place, real ? map : undefined, real ? '네이버 지도에서 보기' : undefined],
     ['주소', e.addr, real && e.addr ? map : undefined], ['거리', away(e)],
     ['대상', e.who], ['요금', paid ? '자료에 없어요. 가기 전에 확인해 주세요' : e.fee],
+    ['안내', book && e.link ? '공식 안내 보기' : '', () => openLink(e.link)],
     ['주최', e.host], ['출처', `${sourceOf(e)}, ${shortDate(e.asOf || e.added)} 등록${e.checked && !e.id.startsWith('pick-') ? `. ${shortDate(e.checked)}에 날짜를 다시 확인했어요` : ''}`], ['문의', e.phone, e.phone ? () => Linking.openURL(`tel:${e.phone}`) : undefined],
     [e.venue ? '장소 사진' : '사진', e.by ?? '', e.byLink ? () => openLink(e.byLink!) : undefined],
     ['확인한 날', e.id.startsWith('pick-') ? shortDate(e.checked ?? '') : ''],
     ['전체 이름', e.title !== e.name ? e.title : ''],
-  ]} main={e.link ? [e.id.startsWith('pick-') && !/go\.kr|lwt|countdownbusan/.test(e.link) ? '안내 기사 보기' : '공식 안내 보기', () => openLink(e.link)] : undefined} map={real ? map : undefined}
-    foot={`${e.sure === false ? '오래전에 등록된 계획이라 날짜가 바뀌었거나 취소됐을 수 있어요. 가기 전에 꼭 확인해 주세요. ' : ''}예약이 필요할 수 있으니 공식 안내를 확인해 주세요.`} />;
+  ]} main={book ?? (e.link ? [e.id.startsWith('pick-') && !/go\.kr|lwt|countdownbusan/.test(e.link) ? '안내 기사 보기' : '공식 안내 보기', () => openLink(e.link)] : undefined)} map={real ? map : undefined}
+    foot={`${e.sure === false ? '오래전에 등록된 계획이라 날짜가 바뀌었거나 취소됐을 수 있어요. 가기 전에 꼭 확인해 주세요. ' : ''}${book ? '자리와 요금은 예매하는 곳에서 확인해 주세요.' : '예약이 필요할 수 있으니 공식 안내를 확인해 주세요.'}`} />;
 }
 const Gone = () => <View style={s.gone}><T as="row">이미 끝났어요</T></View>;
 

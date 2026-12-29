@@ -108,22 +108,6 @@ export const Head = ({ text, sub, tight }: { text: string; sub?: string; tight?:
 );
 export const Foot = ({ children }: { children: ReactNode }) => <Sub style={u.foot}>{children}</Sub>;
 
-/** 같은 너비로 나란히 놓는 선택 버튼 */
-export function Segment<K extends string>({ items, value, onChange }: { items: readonly (readonly [K, string])[]; value: K; onChange: (k: K) => void }) {
-  const t = useTheme();
-  return (
-    <View style={[u.seg, { backgroundColor: t.card }]}>
-      {items.map(([k, l]) => (
-        <View key={k} style={u.fill}>
-          <Press role="radio" checked={value === k} label={l} onPress={() => { tick(); onChange(k); }} style={[u.segItem, value === k && [u.segOn, { backgroundColor: t.raised }]]}>
-            <T as="small" style={{ color: value === k ? t.ink : t.sub, fontWeight: value === k ? '700' : '500' }}>{l}</T>
-          </Press>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 /** 네 칸씩 줄을 맞춘 선택 칸 */
 export function Choices({ items, value, onChange }: { items: string[]; value: string; onChange: (v: string) => void }) {
   const t = useTheme();
@@ -154,12 +138,12 @@ export const Big = ({ text, onPress, soft, icon }: { text: string; onPress: () =
     </Press>
   );
 };
-export const Chip = ({ icon, text, on, onPress, label }: { icon: IconName; text: string; on?: boolean; onPress: () => void; label?: string }) => {
+export const Chip = ({ icon, text, on, onPress, label }: { icon?: IconName; text: string; on?: boolean; onPress: () => void; label?: string }) => {
   const t = useTheme();
   const c = on ? t.hot : t.ink;
   return (
     <Press onPress={() => { tick(); onPress(); }} selected={on} label={label ?? text} style={[u.chip, { backgroundColor: on ? t.tint : t.card }]}>
-      <Icon name={icon} size={16} color={c} /><T as="small" style={{ color: c, fontWeight: '600' }}>{text}</T>
+      {icon && <Icon name={icon} size={16} color={c} />}<T as="small" style={{ color: c, fontWeight: '600' }}>{text}</T>
     </Press>
   );
 };
@@ -184,9 +168,6 @@ export const u = StyleSheet.create({
   tile: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   head: { paddingHorizontal: EDGE, marginTop: 40, marginBottom: 12 },
   foot: { paddingHorizontal: EDGE, marginTop: 16 },
-  seg: { flexDirection: 'row', marginHorizontal: EDGE, borderRadius: 14, padding: 4 },
-  segItem: { height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  segOn: { shadowColor: '#000000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: EDGE - 4 },
   cell: { width: '25%', padding: 4 },
   choice: { height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },

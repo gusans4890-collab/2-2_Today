@@ -20,6 +20,7 @@ export type FreeEvent = {
   holidayOff: boolean; link: string; lat?: number; lon?: number;
   name: string; spot: string; sido: string; addr: string; fee: string; host: string; phone: string; about: string;
   /** 포스터 주소. thumb는 목록에 쓰는 작은 것 */ img?: string; thumb?: string;
+  /** 예매하는 주소. now면 바로 예매하는 창, page면 주최한 곳의 그 공연 안내 */ book?: string; bookAt?: 'now' | 'page';
   /** 사진을 준 곳. venue면 행사가 아니라 장소의 사진이다. */ by?: string; byLink?: string; venue?: boolean; /** 자를 수 없는 사진 */ whole?: boolean;
   /** 무료인지, 카드에 쓰는 요금 */ free?: boolean; cost?: string;
   withs?: string[]; asOf?: string;

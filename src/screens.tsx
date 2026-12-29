@@ -8,13 +8,12 @@ import { nextWednesday } from './culture-day';
 import { Logo } from './logo';
 import { marketOn, plusDays } from './market';
 import { Calendar, weekdayOf } from './calendar';
-import { EventCard, isSeason, isShow, kindOf, PosterCard, SHOW } from './card';
+import { EventCard, isSeason, isShow, groupOf, PosterCard, SHOW_CATS } from './card';
 import { Rail } from './rail';
 import { BrandRow, brandLeft, marketNext, MarketRow, WHO } from './rows';
 import { placeAndSky, sorted, useApp, type Price, type Store } from './state';
-import type { Sort } from './order';
 import { EDGE, useTheme } from './theme';
-import { Art, Chip, Foot, Head, isUrgent, native, Next, Press, Segment, Sub, T, tick } from './ui';
+import { Art, Chip, Foot, Head, isUrgent, native, Next, Press, Sub, T, tick } from './ui';
 import { brandState, canGet, eventToday, isEnding, isNew, isStanding, NEED, seoulNow, shortDate } from './when';
 
 export const updated = (iso: string) => {
@@ -87,11 +86,11 @@ function Coupon({ b, tight }: { b: Brand; tight?: boolean }) {
     </Press>
   );
 }
-const SeeAll = ({ text, label, onPress, tight }: { tight?: boolean; text: string; label: string; onPress: () => void }) => (
-  <View style={[s.sec, tight && { marginTop: 8, marginBottom: 2 }]}><T as="row" style={{ fontWeight: '700', fontSize: 18 }} accessibilityRole="header">{text}</T><Press label={label} onPress={onPress} style={s.all}><Sub>모두 보기</Sub><Next /></Press></View>
+const SeeAll = ({ text, label, onPress }: { text: string; label: string; onPress: () => void }) => (
+  <View style={s.sec}><T as="row" style={{ fontWeight: '700', fontSize: 18 }} accessibilityRole="header">{text}</T><Press label={label} onPress={onPress} style={s.all}><Sub>모두 보기</Sub><Next /></Press></View>
 );
 /** 첫 화면. 살구색 바탕에 쿠폰을 놓고, 아래에 오늘 갈 곳을 모아 한 화면에 담는다. */
-export function Today({ top, goEvents, goMarkets }: { top: number; goEvents: () => void; goMarkets: () => void }) {
+export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEvents: () => void; goShows: () => void; goMarkets: () => void }) {
   const t = useTheme();
   const app = useApp();
   const { feed, now, mine, got, region, offline, open, setDay, setCat, setWho } = app;
@@ -101,11 +100,13 @@ export function Today({ top, goEvents, goMarkets }: { top: number; goEvents: () 
   const fresh = openNow.filter((b) => isNew(b, now) || isEnding(b, now));
   const coupons = [...fresh, ...openNow.filter((b) => !fresh.includes(b)), ...live.filter((b) => brandState(b, now) === 'soon').sort((a, b) => a.starts.localeCompare(b.starts))];
   const { place, sky } = placeAndSky(app);
-  const today = sorted(feed!.events.filter((e) => e.free && eventToday(e, now)), app, app.here ? 'near' : 'end');
+  const today = sorted([...feed!.events, ...feed!.festivals].filter((e) => e.free && !isShow(e) && eventToday(e, now)), app, app.here ? 'near' : 'end');
   // 포스터가 있고 다 함께 가기 좋은 것부터 보여 준다.
   const posters = [...today].sort((a, b) => +!!(b.img && b.withs?.length) - +!!(a.img && a.withs?.length)).slice(0, 10);
-  const season = pickEvents(app, { cat: '연말연시' }).length;
-  const markets = feed!.markets.filter((m) => marketOn(m.days, now.today) === 'yes' && (!region || m.sido === region)).length;
+  // 무료 공연은 날마다 있지 않아 곧 하는 것까지 이어서 보여 준다.
+  const plays = [...feed!.events].filter((e) => e.free && isShow(e) && e.ends >= now.today).sort((a, b) => +eventToday(b, now) - +eventToday(a, now) || a.starts.localeCompare(b.starts)).slice(0, 10);
+  const [row, setRow] = useState<'events' | 'shows'>('events');
+  const season = pickEvents(app, { cat: '연말연시', price: 'free' }).length;
   const locate = useHere('events');
   const go = (cat: string) => { setDay(''); setWho('all'); setCat(cat); app.setPrice('free'); goEvents(); };
   const wed = nextWednesday(now.today);
@@ -125,56 +126,69 @@ export function Today({ top, goEvents, goMarkets }: { top: number; goEvents: () 
       </View>
       {!!app.whereMsg && <Foot>{app.whereMsg}</Foot>}
       {offline && <Foot>연결이 끊겨 저장된 목록을 보여 드리고 있어요.</Foot>}
-      {!!posters.length && <><SeeAll tight={tight} text={`오늘 무료 행사 ${today.length}개`} label="무료 행사 모두 보기" onPress={() => go('전체')} /><Rail gap={12}>{posters.map((e) => <PosterCard key={e.id} e={e} h={tight ? 116 : 146} />)}</Rail></>}
+      <View style={[s.sec, tight && { marginTop: 8, marginBottom: 2 }]}>
+        <View style={s.heads}>{([['events', '무료 행사'], ['shows', '무료 공연']] as const).map(([k, l]) => <Press key={k} role="tab" selected={row === k} label={l} onPress={() => { tick(); setRow(k); }} style={s.headTab}><T as="row" style={{ fontSize: 18, fontWeight: '700', color: row === k ? t.ink : t.mute }}>{l}</T></Press>)}</View>
+        <Press label={row === 'events' ? '무료 행사 모두 보기' : '무료 공연 모두 보기'} onPress={() => { if (row === 'events') return go('전체'); setDay(''); setWho('all'); app.setShowCat('전체'); app.setShowPrice('free'); goShows(); }} style={s.all}><Sub>모두 보기</Sub><Next /></Press>
+      </View>
+      {(row === 'events' ? posters : plays).length ? <Rail key={row} gap={12}>{(row === 'events' ? posters : plays).map((e) => <PosterCard key={e.id} e={e} h={tight ? 116 : 146} />)}</Rail> : <View style={{ height: tight ? 164 : 194 }}><Empty title={row === 'events' ? '오늘은 무료 행사가 없어요' : '예정된 무료 공연이 없어요'} text="모두 보기에서 다른 날을 골라 보세요." /></View>}
       <View style={[s.tiles, tight && { marginTop: 10 }]}>
-        {season >= 3 && <Tile art="party" title="연말연시" sub={`행사 ${season}곳`} onPress={() => go('연말연시')} />}
-        <Tile art="market" title="오늘 장날" sub={`${markets}곳`} onPress={goMarkets} />
-        <Tile art="card" title="늘 있는 혜택" sub="회원, 요일" onPress={() => open({ kind: 'standing' })} />
+        <Tile art="kid" title="아이와" onPress={() => go('아이와')} />
+        {season >= 3 ? <Tile art="party" title="연말연시" onPress={() => go('연말연시')} /> : <Tile art="party" title="축제" onPress={() => go('축제')} />}
+        <Tile art="market" title="오늘 장날" onPress={goMarkets} />
+        <Tile art="card" title="늘 있는 혜택" onPress={() => open({ kind: 'standing' })} />
       </View>
       <View style={s.pad}><Press onPress={() => open({ kind: 'wed' })} label="문화가 있는 날 혜택 보기" style={[s.wed, { backgroundColor: t.tint }]}>
         <Art name="ticket" size={46} />
         <View style={s.fill}>
           <T as="row" style={{ fontWeight: '700' }}>{`${wed.date === now.today ? '오늘은' : wed.date === plusDays(now.today, 1) ? '내일은' : `${shortDate(wed.date)}은`} 문화가 있는 날`}</T>
-          <Sub numberOfLines={1}>{wed.movie ? '영화 1만 원, 덕수궁과 창경궁 무료' : '덕수궁, 창경궁, 국립현대미술관 무료'}</Sub>
+          <Sub numberOfLines={1}>{'덕수궁, 창경궁, 조선왕릉이 무료예요'}</Sub>
         </View>
         <Next />
       </Press></View>
     </Screen>
   );
 }
-const Tile = ({ art, title, sub, onPress }: { art: ArtName; title: string; sub: string; onPress: () => void }) => {
+const Tile = ({ art, title, onPress }: { art: ArtName; title: string; onPress: () => void }) => {
   const t = useTheme();
-  return <View style={s.fill}><Press onPress={onPress} label={`${title} ${sub}`} style={[s.tile, { backgroundColor: t.card }]}><Art name={art} size={34} /><T as="small" numberOfLines={1} style={{ fontWeight: '700', marginTop: 4 }}>{title}</T><Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 17 }}>{sub}</Sub></Press></View>;
+  return <View style={s.fill}><Press onPress={onPress} label={title} style={[s.tile, { backgroundColor: t.card }]}><Art name={art} size={34} /><T as="small" numberOfLines={1} style={{ fontWeight: '700', marginTop: 4 }}>{title}</T></Press></View>;
 };
 
 type Look = { cat?: string; price?: Price; shows?: boolean };
 /** 고른 날에 여는 행사나 공연. 연말연시 모음만 날짜와 요금에 상관없이 다가오는 것을 다 보여 준다. */
 export function pickEvents(app: Store, { shows = false, cat = shows ? app.showCat : app.cat, price = shows ? app.showPrice : app.price }: Look = {}): FreeEvent[] {
   const { feed, now, day, who } = app, all = [...feed!.events, ...feed!.festivals];
-  if (cat === '연말연시') return sorted(all.filter((e) => e.ends >= now.today && e.starts <= '2027-01-01' && isSeason(e)).sort((a, b) => +b.id.startsWith('pick-') - +a.id.startsWith('pick-') || a.starts.localeCompare(b.starts)), app, 'end');
-  return sorted(all.filter((e) => (isShow(e) === shows || (!shows && who === 'kid')) && onDay(e, day) && (shows || who === 'all' || e.withs?.includes(who)) && (cat === '전체' || kindOf(e) === cat) && (price === 'all' || (price === 'free' ? e.free : !e.free))), app);
+  const okPrice = (e: FreeEvent) => price === 'all' || (price === 'free' ? !!e.free : !e.free);
+  const fits = (e: FreeEvent) => who === 'all' || !!e.withs?.includes(who);
+  if (AHEAD.includes(cat)) {
+    const next = all.filter((e) => e.ends >= now.today && okPrice(e) && (cat === '축제' ? !isShow(e) && groupOf(e) === cat && fits(e) : e.starts <= '2027-01-01' && isSeason(e)));
+    return sorted(next.sort((a, b) => +b.id.startsWith('pick-') - +a.id.startsWith('pick-') || a.starts.localeCompare(b.starts)), app, 'end');
+  }
+  const kid = !shows && cat === '아이와';
+  return sorted(all.filter((e) => (kid ? !!e.withs?.includes('kid') : isShow(e) === shows && fits(e) && (cat === '전체' || groupOf(e) === cat)) && onDay(e, day) && okPrice(e)), app);
 }
+/** 날짜를 고르지 않고 다가오는 것까지 한 번에 보는 모음 */
+const AHEAD = ['연말연시', '축제'];
 const onDay = (e: FreeEvent, d: string) => eventToday(e, { today: d, minutes: 0, weekday: weekdayOf(d) });
 export const whereText = (a: Store) => (a.here && a.sort === 'near' ? '현위치에서' : [a.region || '전국', a.gu].filter(Boolean).join(' '));
 
-export const SORTS: [Sort, string, string][] = [['near', '가까운순', '현위치나 고른 지역의 가운데에서 가까운 곳부터'], ['new', '최신순', '새로 등록된 것부터'], ['end', '마감순', '곧 끝나는 것부터']];
-const Bar = ({ text, of }: { text: string; of: 'events' | 'markets' }) => {
+/** 목록 바로 위 한 줄: 왼쪽은 개수나 요금, 오른쪽은 지역과 순서를 고르는 버튼 하나 */
+const Bar = ({ text, of, children }: { text: string; of: 'events' | 'shows' | 'markets'; children?: ReactNode }) => {
   const app = useApp();
-  const sortName = of === 'markets' && app.sort !== 'near' ? '기본순' : SORTS.find(([k]) => k === app.sort)![1];
+  const who = of !== 'markets' && WHO.find(([k]) => k !== 'all' && k === app.who)?.[1];
+  const on = [app.here ? '현위치' : app.gu || app.region, who].filter(Boolean).join(' · ');
   return (
     <>
       <View style={s.bar}>
         <Sub style={s.fill} numberOfLines={1}>{text}</Sub>
-        <Chip icon="sort" text={sortName} label={`정렬 ${sortName}, 바꾸기`} onPress={() => app.setSheet(of)} />
-        <Chip icon="filter" text="필터" on={!!app.region} onPress={() => app.open({ kind: 'filter', of })} />
+        {children}
+        <Chip icon="filter" text={on || '필터'} on={!!on} label={`지역과 순서 고르기${on ? `, 지금 ${on}` : ''}`} onPress={() => app.open({ kind: 'filter', of })} />
       </View>
       {!!app.whereMsg && <Foot>{app.whereMsg}</Foot>}
     </>
   );
 };
 
-const PRICES: [Price, string][] = [['all', '전체'], ['free', '무료'], ['paid', '유료']];
-const CATS = ['전시', '축제', '체험', '팝업', '영화', '기타'];
+const CATS = ['전시', '축제', '체험', '팝업', '기타'];
 /** 행사 탭과 공연 탭. 달력, 무료와 유료, 종류를 고르면 아래에 카드가 나온다. */
 export function Events({ top, shows = false }: { top: number; shows?: boolean }) {
   const app = useApp();
@@ -185,61 +199,47 @@ export function Events({ top, shows = false }: { top: number; shows?: boolean })
   const last = plusDays(now.today, 30); // 행사 자료는 한 달 뒤에 시작하는 것까지만 받는다.
   const deps = [app.feed, now.today, day, cat, who, price, app.here, app.region, app.gu, app.sort];
   const shown = useMemo(() => pickEvents(app, { shows }), deps);
-  const season = useMemo(() => (shows ? 0 : pickEvents(app, { cat: '연말연시' }).length), deps);
-  const cats = useMemo(() => (shows ? SHOW : CATS).filter((c) => [...feed!.events, ...feed!.festivals].some((e) => kindOf(e) === c)), [feed, shows]);
+  const season = useMemo(() => (shows ? 0 : pickEvents(app, { cat: '연말연시', price: 'all' }).length), deps);
+  const cats = useMemo(() => (shows ? SHOW_CATS : CATS).filter((c) => [...feed!.events, ...feed!.festivals].some((e) => isShow(e) === shows && groupOf(e) === c)), [feed, shows]);
   const count = useCallback((d: string) => pickEvents({ ...app, day: d }, { shows }).length, deps);
-  const guess = who === 'couple' || who === 'parents', special = cat === '연말연시';
-  const word = day === now.today ? '오늘' : shortDate(day);
+  const guess = who === 'couple' || who === 'parents', special = !shows && AHEAD.includes(cat);
   return (
     <Screen id={shows ? 'shows' : 'events'} watch={[day, cat, who, price, app.sort, whereText(app)].join()} top={top} title={shows ? '공연' : '행사'} list={shown} row={(e) => <EventCard e={e} />}
       action={<Press label="행사 검색" onPress={() => app.open({ kind: 'find', of: 'events' })} style={s.find}><Icon name="search" size={25} color={t.ink} /></Press>}
       empty={<Empty title={price === 'free' ? `이날은 무료 ${shows ? '공연' : '행사'}이 없어요`.replace('행사이', '행사가') : `맞는 ${shows ? '공연이' : '행사가'} 없어요`} text={price === 'free' ? '유료까지 보거나 다른 날을 골라 보세요.' : '날짜나 지역을 바꿔 보세요.'} />}
-      foot={<Foot>{`${!shows && guess ? '커플과 부모님 추천은 행사 종류를 보고 고른 것이에요. ' : ''}요금은 자료에 적힌 값이라 예매할 때 다를 수 있어요. 예약이 필요한지도 상세 안내에서 확인해 주세요.`}</Foot>}>
+      foot={<Foot>{`${!shows && guess ? '커플과 부모님 추천은 행사 종류를 보고 고른 것이에요. ' : ''}요금은 자료에 적힌 값이라 예매할 때 다를 수 있어요. 예약이 필요한지도 상세 안내에서 확인해 주세요.${cat === '축제' ? ' 날짜를 확인하지 못한 축제는 싣지 않아요.' : ''}`}</Foot>}>
       <View style={s.gap10} />
       {!special && <Calendar value={day} onChange={app.setDay} last={last} count={count} />}
       <Rail gap={18} style={s.cats}>
-        {['전체', ...(season >= 3 ? ['연말연시'] : []), ...cats].map((c) => {
+        {['전체', ...(shows ? [] : ['아이와', ...(season >= 3 ? ['연말연시'] : [])]), ...cats].map((c) => {
           const on = c === cat;
-          return <Press key={c} role="tab" selected={on} label={c} onPress={() => { tick(); setCat(c); }} style={[s.cat, { borderColor: on ? t.ink : 'transparent' }]}><T as="row" style={{ color: on ? t.ink : t.sub, fontWeight: on ? '700' : '500' }}>{c}</T></Press>;
+          return <Press key={c} role="tab" selected={on} label={c} onPress={() => { tick(); if (!shows && (c === '아이와') !== (cat === '아이와')) setPrice(c === '아이와' ? 'all' : 'free'); setCat(c); }} style={[s.cat, { borderColor: on ? t.ink : 'transparent' }]}><T as="row" style={{ color: on ? t.ink : t.sub, fontWeight: on ? '700' : '500' }}>{c}</T></Press>;
         })}
       </Rail>
       <View style={[s.rule, { backgroundColor: t.line }]} />
-      {!special && <Rail gap={7} style={s.whos}>
-        {PRICES.map(([k, l]) => {
-          const on = price === k;
-          return <Press key={k} role="radio" checked={on} label={l} onPress={() => { tick(); setPrice(k); }} style={[s.whoChip, s.priceChip, { backgroundColor: on ? t.ink : t.card, borderColor: 'transparent' }]}><T as="small" style={{ color: on ? t.bg : t.ink, fontWeight: '700' }}>{l}</T></Press>;
-        })}
-        {!shows && <View style={[s.split, { backgroundColor: t.line }]} />}
-        {!shows && WHO.slice(1).map(([k, l, art]) => {
-          const on = who === k;
-          return <Press key={k} role="switch" checked={on} label={l} onPress={() => { tick(); app.setWho(on ? 'all' : k); setPrice(!on && k === 'kid' ? 'all' : 'free'); }} style={[s.whoChip, { backgroundColor: on ? t.tint : t.card, borderColor: on ? t.accent : 'transparent' }]}><Art name={art} size={22} /><T as="small" style={{ color: on ? t.hot : t.ink, fontWeight: '600' }}>{l}</T></Press>;
-        })}
-      </Rail>}
-      <Bar of="events" text={special ? `다가오는 행사 ${shown.length}개` : `${word}, ${whereText(app)} ${shown.length}개`} />
+      <Bar of={shows ? 'shows' : 'events'} text={special ? `다가오는 ${shown.length}개` : `${shown.length}개`}>
+        <Chip icon={price === 'free' ? 'check' : undefined} text={price === 'paid' ? '유료만' : '무료만'} on={price !== 'all'} label={price === 'paid' ? '유료만 보는 중, 모두 보기' : '무료만 보기'} onPress={() => { tick(); setPrice(price === 'all' ? 'free' : 'all'); }} />
+      </Bar>
     </Screen>
   );
 }
 
-type Tab = 'jang' | 'fest';
 export function Markets({ top }: { top: number }) {
   const app = useApp();
   const t = useTheme();
-  const [tab, setTab] = useState<Tab>('jang');
   const { feed, now, day } = app;
-  const count = useCallback((d: string) => sorted(feed!.markets.filter((m) => marketOn(m.days, d) !== 'no'), app).length, [feed, app.here, app.region, app.gu]);
-  const list = useMemo(() => (tab === 'fest'
-    ? sorted(feed!.festivals.filter((e) => e.ends >= now.today), app)
-    : sorted(feed!.markets.filter((m) => marketOn(m.days, day) !== 'no'), app)), [feed, now.today, tab, day, app.here, app.region, app.gu, app.sort]);
+  const on = useCallback((d: string) => feed!.markets.filter((m) => marketOn(m.days, d) !== 'no'), [feed]);
+  const count = useCallback((d: string) => on(d).length, [on]);
+  const list = useMemo(() => sorted(on(day), app), [on, day, app.here, app.region, app.gu, app.sort]);
   const asOf = feed!.markets[0]?.asOf;
   return (
-    <Screen id="markets" watch={[tab, day, app.sort, whereText(app)].join()} top={top} title="장날과 축제" action={<Press label="시장 검색" onPress={() => app.open({ kind: 'find', of: 'markets' })} style={s.find}><Icon name="search" size={25} color={t.ink} /></Press>} list={list as { id: string }[]}
-      row={(x) => (tab === 'fest' ? <EventCard e={x as FreeEvent} /> : <MarketRow m={x as never} />)}
-      empty={<Empty title={tab === 'fest' ? '예정된 축제가 없어요' : '이날은 서는 장이 없어요'} text="다른 날이나 다른 지역을 골라 보세요." />}
-      foot={<Foot>{tab === 'fest' ? '축제는 요금이 있을 수 있어요. 날짜를 확인하지 못한 축제는 싣지 않아요. 출처: 전국문화축제표준데이터(공공데이터포털).'
-        : `명절이나 날씨에 따라 장이 쉴 수 있어요. ${asOf ? shortDate(asOf) + ' 기준, ' : ''}출처: 전국전통시장표준데이터(소상공인시장진흥공단).`}</Foot>}>
-      <View style={s.segWrap}><Segment items={[['jang', '장날'], ['fest', '지역 축제']] as const} value={tab} onChange={setTab} /></View>
-      {tab === 'jang' && <Calendar value={day} onChange={app.setDay} last={plusDays(now.today, 60)} count={count} />}
-      <Bar of="markets" text={`${tab === 'fest' ? '다가오는 축제' : day === now.today ? '오늘' : shortDate(day)}, ${whereText(app)} ${list.length}곳`} />
+    <Screen id="markets" watch={[day, app.sort, whereText(app)].join()} top={top} title="장날" action={<Press label="시장 검색" onPress={() => app.open({ kind: 'find', of: 'markets' })} style={s.find}><Icon name="search" size={25} color={t.ink} /></Press>} list={list}
+      row={(m) => <MarketRow m={m} />}
+      empty={<Empty title="이날은 서는 장이 없어요" text="다른 날을 골라 보세요." />}
+      foot={<Foot>{`명절이나 날씨에 따라 장이 쉴 수 있어요. ${asOf ? shortDate(asOf) + ' 기준, ' : ''}출처: 전국전통시장표준데이터(소상공인시장진흥공단).`}</Foot>}>
+      <View style={s.gap10} />
+      <Calendar value={day} onChange={app.setDay} last={plusDays(now.today, 60)} count={count} />
+      <Bar of="markets" text={`${list.length}곳에 장이 서요`} />
     </Screen>
   );
 }
@@ -325,22 +325,19 @@ const s = StyleSheet.create({
   dash: { height: 76, width: 0, borderLeftWidth: 2, borderStyle: 'dashed' },
   couponArt: { width: 88, alignItems: 'center' },
   notch: { position: 'absolute', right: 80, width: 18, height: 18, borderRadius: 9 },
+  heads: { flexDirection: 'row', gap: 14 },
+  headTab: { height: 36, justifyContent: 'center' },
   sec: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: EDGE, paddingRight: 12, marginTop: 16, marginBottom: 8 },
   all: { flexDirection: 'row', alignItems: 'center', height: 36, paddingHorizontal: 6 },
-  tiles: { flexDirection: 'row', gap: 10, paddingHorizontal: EDGE, marginTop: 16 },
+  tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: EDGE, marginTop: 16 },
   tile: { borderRadius: 20, alignItems: 'center', paddingVertical: 9, paddingHorizontal: 6 },
   wed: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 9, paddingLeft: 14, paddingRight: 12, marginTop: 6 },
   mini: { width: 118, height: 122, borderRadius: 16, padding: 12, justifyContent: 'space-between' },
   noSaved: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: EDGE, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
-  priceChip: { paddingLeft: 15, paddingRight: 15 },
-  split: { width: 1, height: 22, alignSelf: 'center', marginHorizontal: 3 },
   gap10: { height: 10 },
   cats: { marginTop: 10 },
   cat: { height: 44, justifyContent: 'center', borderBottomWidth: 2.5 },
   rule: { height: StyleSheet.hairlineWidth },
-  whos: { marginTop: 12 },
-  whoChip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 38, borderRadius: 19, borderWidth: 1.5, paddingLeft: 9, paddingRight: 13 },
-  segWrap: { marginTop: 12, marginBottom: 12 },
   two: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: EDGE - 4 },
   half: { width: '50%', padding: 4 },
   member: { height: 50, borderRadius: 16, borderWidth: 1.5, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

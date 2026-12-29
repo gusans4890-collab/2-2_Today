@@ -1,5 +1,6 @@
 // 한눈에보는문화정보(한국문화정보원, 이용허락범위 제한 없음)에서 서울 밖의 행사를 모은다.
 // 목록에는 요금이 없어 행사마다 상세를 한 번씩 읽고, 읽은 것은 저장해 다시 묻지 않는다.
+import { booking } from './book.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { cost } from './cost.mjs';
 import { cityOf, sidoOf } from './public-data.mjs';
@@ -47,6 +48,7 @@ export function toCulture(d) {
     phone: d.phone?.match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '', added: d.firstSeen, closed: [], holidayOff: false,
     img: (/^https?:\/\//.test(d.imgUrl ?? '') ? d.imgUrl : /^https?:\/\//.test(d.thumbnail ?? '') ? d.thumbnail : '').replace(/^http:/, 'https:'),
     link: /^https?:\/\//.test(d.url ?? '') ? d.url : /^https?:\/\//.test(d.placeUrl ?? '') ? d.placeUrl : '',
+    ...booking(d.url),
     ...(lat > 33 && lat < 39 && lon > 124 && lon < 132 ? { lat, lon } : {}),
   };
 }

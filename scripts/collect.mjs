@@ -1,6 +1,7 @@
 // 서울시 공식 공개 데이터(공공누리 1유형, 출처표시)에서 무료 행사를 모으고
 // 직접 확인한 브랜드 혜택과 합쳐 public/feed.json 을 만든다.
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { booking } from './book.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { applyChecked, canAsk } from './checked.mjs';
@@ -122,6 +123,7 @@ export function toEvent(r) {
     closed: closedDays(r.PRO_TIME),
     holidayOff: /공휴일[^\/\d]*(?:휴관|휴무|휴실)/.test(clean(r.PRO_TIME)),
     link,
+    ...booking(httpUrl(r.ORG_LINK)),
     sido: '서울',
     addr: '',
     fee: clean(r.USE_FEE).replace(/^null$/, '') || (reallyFree(r) ? '무료' : ''),

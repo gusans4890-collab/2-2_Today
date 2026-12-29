@@ -175,4 +175,11 @@ assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.co
   assert.deepEqual(nextWednesday('2027-01-06'), { date: '2027-01-06', movie: false });
   assert.equal(nextWednesday('2027-01-07').movie, true);
 }
+{
+  const { booking } = await import('./book.mjs');
+  assert.deepEqual(booking('https://nol.yanolja.com/ticket/products/26016385'), { book: 'https://nol.yanolja.com/ticket/products/26016385', bookAt: 'now' });
+  assert.equal(booking('https://www.sdfac.or.kr/kor/plan_view.do?p_idx=1&_csrf=abc').book, 'https://www.sdfac.or.kr/kor/plan_view.do?p_idx=1');
+  assert.equal(booking('https://www.gdfac.or.kr/product/ko/performance/258550').bookAt, 'page');
+  for (const x of ['', '-', 'https://www.instagram.com/amdaco/', 'https://www.seoulphil.or.kr/perf/list', 'https://a.kr/', 'javascript:alert(1)']) assert.deepEqual(booking(x), {});
+}
 console.log('통과');

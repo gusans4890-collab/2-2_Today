@@ -8,7 +8,7 @@ import { order, type Point, type Sort } from './order';
 import type { Mode } from './theme';
 import { distanceKm, seoulNow } from './when';
 
-export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'markets' };
+export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'shows' | 'markets' };
 export type Price = 'all' | 'free' | 'paid';
 export type Toast = { id: number; text: string; undo?: () => void };
 
@@ -41,7 +41,8 @@ function useStore(open: (p: Page) => void) {
   const [savedRegion, putRegion] = useText<string>('region', '');
   const region = REGIONS.includes(savedRegion) ? savedRegion : '';
   const [gu, setGu] = useText<string>('gu', '');
-  const [who, setWho] = useText<string>('who', 'all');
+  const [savedWho, setWho] = useText<string>('who', 'all');
+  const who = savedWho === 'kid' ? 'all' : savedWho; // 아이와는 이제 행사 화면의 묶음이다
   // 달력에서 고른 날. 비어 있으면 오늘이고, 자정이 지나면 지난 날은 오늘로 돌아온다.
   const [picked, setDay] = useState('');
   const day = picked > now.today ? picked : now.today;
@@ -52,7 +53,6 @@ function useStore(open: (p: Page) => void) {
   const [price, setPrice] = useState<Price>('free');
   const [showPrice, setShowPrice] = useState<Price>('all');
   const [sort, setSort] = useText<Sort>('sort', 'end');
-  const [sheet, setSheet] = useState<'events' | 'markets' | null>(null);
   const [mode, setMode] = useText<Mode>('mode', 'auto');
   // 위치는 메모리에만 두고 저장하거나 보내지 않는다.
   const [here, setHere] = useState<Point | null>(null);
@@ -112,7 +112,7 @@ function useStore(open: (p: Page) => void) {
     } catch { setWhereMsg('지금은 위치를 확인할 수 없어요. 지역을 직접 골라 주세요.'); return false; }
   }, [here, setSort]);
 
-  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, day, setDay, wide, setWide, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, leave, sort, setSort, sheet, setSheet, load, open };
+  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, day, setDay, wide, setWide, cat, setCat, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, leave, sort, setSort, load, open };
 }
 export type Store = ReturnType<typeof useStore>;
 const Ctx = createContext<Store | null>(null);
