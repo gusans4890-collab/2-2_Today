@@ -30,7 +30,16 @@ export function Period({ of, at, close }: { of: 'events' | 'shows' | 'markets'; 
     return out;
   }, [today, last]);
   const sum = (a: string, b: string) => (of === 'markets' ? sorted(marketsIn(app.feed!.markets, a, b), app) : pickEvents({ ...app, day: a, until: b > a ? b : '' }, { shows: of === 'shows' })).length;
-  const n = useMemo(() => sum(from, to || from), [from, to, of]);
+  // 누른 직후에는 몇 줄만 그리고 나머지는 한 장면에 한 줄씩 채워, 느린 휴대폰에서도 화면이 멈추지 않고 넘어오게 한다.
+  const total = useMemo(() => months.reduce((k, m) => k + weeks(m, today, last).length, 0), [months]);
+  const [rows, setRows] = useState(2);
+  useEffect(() => {
+    if (rows > total) return;
+    const id = requestAnimationFrame(() => setRows(rows + 1));
+    return () => cancelAnimationFrame(id);
+  }, [rows, total]);
+  const ready = rows > total;
+  const n = useMemo(() => (ready ? sum(from, to || from) : -1), [from, to, of, ready]);
   const apply = () => { app.setDay(from); app.setUntil(to > from ? to : ''); close(); };
   // 날마다 몇 개인지는 화면이 다 들어온 뒤에 며칠씩 나누어 세어 넘어오는 움직임이 끊기지 않게 한다.
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -43,6 +52,7 @@ export function Period({ of, at, close }: { of: 'events' | 'shows' | 'markets'; 
     }, 380);
     return () => clearTimeout(id);
   }, []);
+  const many = n < 0 ? '' : ` ${n}개`;
   const unit = of === 'markets' ? '시장' : of === 'shows' ? '공연' : '행사';
   const end = (label: string, d: string, k: 'from' | 'to') => (
     <View style={s.fill}><Press role="tab" selected={edit === k} label={`${label} ${d ? dayName(d) : '하루만'}, 바꾸기`} onPress={() => { tick(); setEdit(k); }} style={[s.end, { backgroundColor: edit === k ? t.bg : t.card, borderColor: edit === k ? t.ink : t.card }]}>
@@ -55,17 +65,17 @@ export function Period({ of, at, close }: { of: 'events' | 'shows' | 'markets'; 
       <View style={s.ends}>{end('시작하는 날', from, 'from')}{end('끝나는 날', to, 'to')}</View>
       <View style={[s.row, s.week, { borderColor: t.line }]}>{[...WEEK].map((w, i) => <T key={w} as="tiny" style={[s.name, { color: i === 0 ? (t.dark ? '#FF9C8F' : '#C2362B') : i === 6 ? (t.dark ? '#8FBAFF' : '#2A5FB4') : t.sub }]}>{w}</T>)}</View>
       <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-        {months.map((m) => (
+        {months.map((m, i) => { const before = months.slice(0, i).reduce((k, x) => k + weeks(x, today, last).length, 0); return before < rows && (
           <View key={m}>
             <T as="row" style={s.month}>{`${+m.slice(0, 4)}년 ${+m.slice(5)}월`}</T>
-            {weeks(m, today, last).map((r) => <View key={r[0]} style={s.row}>{r.map((d) => (d.startsWith(m)
+            {weeks(m, today, last).slice(0, rows - before).map((r) => <View key={r[0]} style={s.row}>{r.map((d) => (d.startsWith(m)
               ? <View key={d} style={s.fill}><Cell d={d} off={d < today || d > last} now={d === today} count={counts[d] ?? 0} pick={pick} at={d === from ? (to && to !== from ? 'start' : 'one') : d === to ? 'end' : from && to && d > from && d < to ? 'mid' : ''} /></View>
               : <View key={d} style={s.fill} />))}</View>)}
           </View>
-        ))}
+        ); })}
       </ScrollView>
       <View style={[s.foot, { backgroundColor: t.bg, borderColor: t.line }]}>
-        <Big text={!to ? `${shortDate(from)} 하루, ${unit} ${n}개 보기` : `${daysIn(from, to)}일 동안 ${unit} ${n}개 보기`} onPress={apply} />
+        <Big text={!to ? `${shortDate(from)} 하루, ${unit}${many} 보기` : `${daysIn(from, to)}일 동안 ${unit}${many} 보기`} onPress={apply} />
       </View>
     </View>
   );

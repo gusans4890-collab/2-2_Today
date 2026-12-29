@@ -203,19 +203,21 @@ export function Events({ top, shows = false }: { top: number; shows?: boolean })
   const sums = useMemo(() => ({ free: pickEvents(app, { shows, cat, price: 'free' }).length, paid: pickEvents(app, { shows, cat, price: 'paid' }).length }), deps);
   const cats = useMemo(() => (shows ? SHOW_CATS : CATS).filter((c) => [...feed!.events, ...feed!.festivals].some((e) => isShow(e) === shows && groupOf(e) === c)), [feed, shows]);
   const special = !shows && cat === '축제';
-  // 축제가 있는 지역과 개수. 많은 곳부터 놓고, 지금은 유료만 있는 곳도 0으로 보여 준다.
+  // 축제가 있는 지역과 개수. 무료와 유료를 바꿔도 자리가 움직이지 않게 둘을 합한 수로 줄 세우고, 이 화면에 들어올 때 이미 골라 둔 곳은 맨 앞에 둔다.
+  const picked = useMemo(() => app.fest, [special]);
   const places = useMemo(() => {
     if (!special) return [];
-    const n: Record<string, number> = {}, open = { ...app, fest: '' };
-    for (const e of pickEvents(open, { cat, price: 'all' })) if (e.sido) n[e.sido] ??= 0;
+    const open = { ...app, fest: '' }, both: Record<string, number> = picked ? { [picked]: 0 } : {}, n: Record<string, number> = {};
+    for (const e of pickEvents(open, { cat, price: 'all' })) if (e.sido) both[e.sido] = (both[e.sido] ?? 0) + 1;
     const now = pickEvents(open, { cat });
-    for (const e of now) if (e.sido) n[e.sido]++;
-    return [['', now.length] as const, ...Object.entries(n).sort((a, b) => b[1] - a[1])];
-  }, [special, app.feed, now.today, price]);
+    for (const e of now) if (e.sido) n[e.sido] = (n[e.sido] ?? 0) + 1;
+    const order = Object.keys(both).sort((a, b) => +(b === picked) - +(a === picked) || both[b] - both[a]);
+    return [['', now.length] as const, ...order.map((k) => [k, n[k] ?? 0] as const)];
+  }, [special, app.feed, now.today, price, picked]);
   return (
     <Screen id={shows ? 'shows' : 'events'} watch={[day, app.until, cat, price, app.fest, app.sort, whereText(app)].join()} top={top} title={shows ? '공연' : '행사'} list={shown} row={(e) => <EventCard e={e} />}
       action={<Press label="행사 검색" onPress={() => app.open({ kind: 'find', of: 'events' })} style={s.find}><Icon name="search" size={25} color={t.ink} /></Press>}
-      empty={<Empty title={`${special ? '' : app.until ? '이 기간에는 ' : '이날은 '}${price === 'free' ? '무료' : '유료'} ${shows ? '공연이' : '행사가'} 없어요`} text={price === 'free' && sums.paid ? `유료 ${sums.paid}개를 보거나 다른 ${special ? '지역' : '날'}을 골라 보세요.` : special ? '다른 지역을 골라 보세요.' : '다른 날이나 종류를 골라 보세요.'} />}
+      empty={<Empty title={`${special ? (app.fest ? `${app.fest}에는 ` : '') : app.until ? '이 기간에는 ' : '이날은 '}${price === 'free' ? '무료' : '유료'} ${shows ? '공연이' : special ? '축제가' : '행사가'} 없어요`} text={price === 'free' && sums.paid ? `유료 ${sums.paid}개를 보거나 다른 ${special ? '지역' : '날'}을 골라 보세요.` : special ? '다른 지역을 골라 보세요.' : '다른 날이나 종류를 골라 보세요.'} />}
       foot={<Foot>{`요금은 자료에 적힌 값이라 예매할 때 다를 수 있어요. 예약이 필요한지도 상세 안내에서 확인해 주세요.${cat === '축제' ? ' 날짜를 확인하지 못한 축제는 싣지 않아요.' : ''}`}</Foot>}>
       <View style={s.gap10} />
       {!special && <Calendar of={shows ? 'shows' : 'events'} value={day} onChange={app.setDay} />}

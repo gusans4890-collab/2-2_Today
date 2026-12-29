@@ -1,7 +1,7 @@
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { BARS, BOW, RIBBON } from './logo';
+import { APRICOT, BARS, BOW } from './logo';
 import { T, native } from './ui';
 
 // 움직임은 웹에서 CSS로 그린다. 목록을 읽느라 바쁜 동안에도 끊기지 않는다.
@@ -46,13 +46,13 @@ export function Intro({ done, onShown }: { /** 목록이 준비됐다 */ done: b
   }, [done, ended, out]);
   if (gone) return null;
   return (
-    <Animated.View accessible accessibilityRole="image" accessibilityLabel="오늘의 공짜" style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF', opacity: out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+    <Animated.View accessible accessibilityRole="image" accessibilityLabel="오늘의 공짜" style={[StyleSheet.absoluteFill, { backgroundColor: APRICOT, opacity: out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
       <Pressable onPress={() => setEnded(true)} style={s.mid} aria-hidden>
         <Animated.View style={{ alignItems: 'center', transform: [{ scale: out.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] }) }] }}>
           <View style={s.mark}>
-            {DOTS.map(([x, y], i) => <Pop key={i} kind="dot" delay={690} still={still} x={x} y={y} style={{ ...s.dot, backgroundColor: BARS[i % 4][1] }} />)}
-            {BARS.map(([x, c], i) => <Pop key={x} kind="bar" delay={80 + i * 90} still={still} style={{ position: 'absolute', left: (x - 18) * K, top: 27 * K, width: 10 * K, height: 33 * K, borderRadius: 5 * K, backgroundColor: c }} />)}
-            <Pop kind="bow" delay={470} still={still} style={{ position: 'absolute', left: 0, top: 0 }}><Svg width={64 * K} height={27 * K} viewBox="18 21 64 27"><Path d={BOW} fill="none" stroke={RIBBON} strokeWidth={7.8} strokeLinejoin="round" /></Svg></Pop>
+            {DOTS.map(([x, y], i) => <Pop key={i} kind="dot" delay={690} still={still} x={x} y={y} style={s.dot} />)}
+            {BARS.map((x, i) => <Pop key={x} kind="bar" delay={80 + i * 90} still={still} style={{ position: 'absolute', left: (x - 18) * K, top: 27 * K, width: 10 * K, height: 33 * K, borderRadius: 5 * K, backgroundColor: '#FFFFFF' }} />)}
+            <Pop kind="bow" delay={470} still={still} style={{ position: 'absolute', left: 0, top: 0 }}><Svg width={64 * K} height={27 * K} viewBox="18 21 64 27"><Path d={BOW} fill="none" stroke="#FFFFFF" strokeWidth={7.8} strokeLinejoin="round" /></Svg></Pop>
           </View>
           <View style={s.name}>{[...'오늘의 공짜'].map((c, i) => <Pop key={i} kind="word" delay={820 + i * 65} still={still}><T maxFontSizeMultiplier={1.1} style={s.word}>{c === ' ' ? '\u00a0' : c}</T></Pop>)}</View>
         </Animated.View>
@@ -63,7 +63,7 @@ export function Intro({ done, onShown }: { /** 목록이 준비됐다 */ done: b
 const s = StyleSheet.create({
   mid: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   mark: { width: 64 * K, height: 62 * K },
-  dot: { position: 'absolute', left: 32 * K - 5, top: 20 * K, width: 10, height: 10, borderRadius: 5 },
+  dot: { position: 'absolute', left: 32 * K - 5, top: 20 * K, width: 10, height: 10, borderRadius: 5, backgroundColor: '#FFFFFF' },
   name: { flexDirection: 'row', marginTop: 20 },
-  word: { fontSize: 34, lineHeight: 44, fontWeight: '800', color: '#1D1D1F' },
+  word: { fontSize: 34, lineHeight: 44, fontWeight: '800', color: '#3B2205' },
 });
