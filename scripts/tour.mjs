@@ -36,7 +36,7 @@ export function toTour(r, d = {}) {
     id: `kto-${r.contentid}`, title, name: title, kind: '축제', starts, ends, time: text(d.playtime).slice(0, 60), who: text(d.agelimit), fee, ...shown,
     place: text(d.eventplace) || addr, spot: (text(d.eventplace) || text(r.addr2) || addr).replace(/\([^)]*\)/g, '').split(/,|\//)[0].trim().slice(0, 30), addr,
     sido: sidoOf(addr), gu: cityOf(addr), host: text(d.sponsor1), phone: text(r.tel || d.sponsor1tel).match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '',
-    link: web(d.eventhomepage) || web(d.homepage), about: text(d.overview).slice(0, 300), added: ymd(String(r.createdtime ?? '').slice(0, 8)), closed: [], holidayOff: false, sure: true,
+    link: web(d.eventhomepage) || web(d.homepage), about: text(d.overview).slice(0, 1500), added: ymd(String(r.createdtime ?? '').slice(0, 8)), closed: [], holidayOff: false, sure: true,
     ...(r.firstimage ? { img: https(r.firstimage), thumb: https(r.firstimage2 || r.firstimage), by: '한국관광공사', ...(r.cpyrhtDivCd === 'Type1' ? {} : { whole: true }) } : {}),
     ...(lat > 33 && lat < 39 && lon > 124 && lon < 132 ? { lat: +lat.toFixed(5), lon: +lon.toFixed(5) } : {}),
   };

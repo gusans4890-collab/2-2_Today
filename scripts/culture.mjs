@@ -45,7 +45,7 @@ export function toCulture(d) {
   return {
     id: `kcisa-${d.seq}`, title: d.title, name: d.title.replace(/^\[[^\]]+\]\s*(?=\S)/, ''), kind: d.realmName || '행사',
     sido: sidoOf(addr) || sidoOf(d.area ?? ''), gu: cityOf(addr) || (d.sigungu ?? ''), place: d.place ?? '', spot: (d.place ?? '').replace(/\([^)]*\)/g, '').trim(), addr,
-    starts, ends, time: '', who: '', fee: d.price || '', ...cost(d.price || '', isFree(d.price)), host: '', about: (d.contents1 ?? '').slice(0, 300),
+    starts, ends, time: '', who: '', fee: d.price || '', ...cost(d.price || '', isFree(d.price)), host: '', about: (d.contents1 ?? '').slice(0, 1500),
     phone: d.phone?.match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '', added: d.firstSeen, closed: [], holidayOff: false,
     img: (/^https?:\/\//.test(d.imgUrl ?? '') ? d.imgUrl : /^https?:\/\//.test(d.thumbnail ?? '') ? d.thumbnail : '').replace(/^http:/, 'https:'),
     link: /^https?:\/\//.test(d.url ?? '') ? d.url : /^https?:\/\//.test(d.placeUrl ?? '') ? d.placeUrl : '',

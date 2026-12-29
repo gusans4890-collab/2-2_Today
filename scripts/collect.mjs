@@ -131,7 +131,8 @@ export function toEvent(r) {
     host: clean(r.ORG_NAME),
     // 개인 휴대전화로 보이는 번호는 싣지 않는다.
     phone: clean(r.INQUIRY).match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '',
-    about: [clean(r.PROGRAM), clean(r.ETC_DESC)].filter((x) => x.length > 5).join(' ').slice(0, 300),
+    about: [...new Set([clean(r.PROGRAM), clean(r.ETC_DESC)])].filter((x) => x.length > 5).join('\n\n').slice(0, 1500),
+    ...(clean(r.PLAYER).length > 1 ? { cast: clean(r.PLAYER).slice(0, 200) } : {}),
     img: photo(r.MAIN_IMG),
     ...point(r),
   };

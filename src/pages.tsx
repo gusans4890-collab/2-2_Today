@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import { brandArt, type ArtName } from './art';
@@ -84,6 +84,18 @@ export function Filter({ of, close }: { of: 'events' | 'shows' | 'markets'; clos
   );
 }
 
+/** 소개 글. 길면 네 줄만 보여 주고, 누르면 앱 안에서 다 펼친다. */
+function About({ text }: { text: string }) {
+  const t = useTheme();
+  const [all, setAll] = useState(false);
+  const long = text.length > 110 || text.split('\n').length > 4;
+  return (
+    <View style={{ marginTop: 16 }}>
+      <T numberOfLines={long && !all ? 4 : undefined}>{text}</T>
+      {long && <Press label={all ? '소개 접기' : '소개 더 보기'} onPress={() => { tick(); setAll(!all); }} style={s.more}><T as="small" style={{ color: t.hot, fontWeight: '700' }}>{all ? '접기' : '더 보기'}</T></Press>}
+    </View>
+  );
+}
 type Fact = [string, string, (() => void)?, string?];
 /** 상세 화면의 공통 틀. 값이 없는 줄은 나오지 않는다. */
 function Page({ poster, id, art, over, title, strong, text, facts, main, map, foot, extra }: {
@@ -105,7 +117,7 @@ function Page({ poster, id, art, over, title, strong, text, facts, main, map, fo
             </View>
             {poster ? <Poster big e={poster} w={120} h={160} round={18} /> : art && <Art name={art} size={104} />}
           </View>
-          {!!text && <T style={{ marginTop: 16 }}>{text}</T>}
+          {!!text && <About text={text} />}
         </View>
         <Card>
           {facts.filter((f) => f[1]).map(([k, v, go, hint]) => {
@@ -181,7 +193,7 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
     ['시간', e.time], ['쉬는 날', closedText(e.closed, now)],
     ['장소', e.place, real ? map : undefined, real ? '네이버 지도에서 보기' : undefined],
     ['주소', e.addr, real && e.addr ? map : undefined], ['거리', away(e)],
-    ['대상', e.who], ['요금', paid ? '자료에 없어요. 가기 전에 확인해 주세요' : e.fee],
+    ['출연', e.cast ?? ''], ['대상', e.who], ['요금', paid ? '자료에 없어요. 가기 전에 확인해 주세요' : e.fee],
     ['안내', book && e.link ? '공식 안내 보기' : '', () => openLink(e.link)],
     ['주최', e.host], ['출처', `${sourceOf(e)}, ${shortDate(e.asOf || e.added)} 등록${e.checked && !e.id.startsWith('pick-') ? `. ${shortDate(e.checked)}에 날짜를 다시 확인했어요` : ''}`], ['문의', e.phone, e.phone ? () => Linking.openURL(`tel:${e.phone}`) : undefined],
     [e.venue ? '장소 사진' : '사진', e.by ?? '', e.byLink ? () => openLink(e.byLink!) : undefined],
@@ -195,6 +207,7 @@ const Gone = () => <View style={s.gone}><T as="row">이미 끝났어요</T></Vie
 const s = StyleSheet.create({
   wedTitle: { paddingHorizontal: EDGE, marginTop: 4 },
   wedSub: { paddingHorizontal: EDGE, marginTop: 4, marginBottom: 10 },
+  more: { height: 36, justifyContent: 'center', alignSelf: 'flex-start' },
   cost: { flexDirection: 'row', marginBottom: 8 },
   fill: { flex: 1 },
   body: { paddingBottom: 40 },
