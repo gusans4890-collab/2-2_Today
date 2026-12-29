@@ -1,11 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { TOSS } from './host';
+import { buzz } from './toss';
+import { Icon, type IconName } from './icon';
 import { ART, type ArtName } from './art';
 import { EDGE, type, useTheme } from './theme';
 
-export type IconName = keyof typeof Ionicons.glyphMap;
 export const native = Platform.OS !== 'web';
 // 아이폰에서는 시스템 글꼴, PC 미리보기에서는 비슷한 Pretendard를 쓴다.
 const font = native ? {} : { fontFamily: 'Pretendard, -apple-system, sans-serif' };
@@ -30,11 +31,20 @@ export const T = ({ style, as = 'body', children, ...p }: TextProps & { as?: Kin
   );
 };
 export const Sub = ({ style, ...p }: TextProps & { as?: Kind }) => { const t = useTheme(); return <T as="small" {...p} style={[{ color: t.sub }, style]} />; };
-export const tick = () => { if (native) Haptics.selectionAsync().catch(() => {}); };
-export const bump = () => { if (native) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
+export const tick = () => { if (TOSS) buzz('select'); else if (native) Haptics.selectionAsync().catch(() => {}); };
+export const bump = () => { if (TOSS) buzz('light'); else if (native) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {}); };
 
+type PressProps = Parameters<typeof NativePress>[0];
+// 웹에서는 줄이는 움직임을 브라우저에 맡긴다. 버튼이 많은 목록도 가볍다.
+const MOVE = { transitionProperty: 'transform', transitionDuration: '120ms' } as ViewStyle;
+export const Press = (p: PressProps) => (native ? <NativePress {...p} /> : <WebPress {...p} />);
+const WebPress = ({ children, onPress, style, label, role = 'button', selected, checked, scale = 0.97, disabled }: PressProps) => (
+  <Pressable disabled={disabled} onPress={onPress} accessibilityRole={role} accessibilityLabel={label} aria-selected={selected} aria-checked={checked}>
+    {({ pressed }) => <View style={[style, MOVE, pressed && { transform: [{ scale }] }]}>{children}</View>}
+  </Pressable>
+);
 /** 누르면 살짝 작아지는 버튼 */
-export function Press({ children, onPress, style, label, role = 'button', selected, checked, scale = 0.97, disabled }: {
+function NativePress({ children, onPress, style, label, role = 'button', selected, checked, scale = 0.97, disabled }: {
   children: ReactNode; onPress: () => void; style?: StyleProp<ViewStyle>; label?: string; disabled?: boolean;
   role?: 'button' | 'tab' | 'switch' | 'radio' | 'link'; selected?: boolean; checked?: boolean; scale?: number;
 }) {
@@ -55,8 +65,8 @@ export const Card = ({ children, style }: { children: ReactNode; style?: StylePr
 };
 
 /** 앱의 모든 목록이 쓰는 한 줄. 그림, 제목(두 줄까지), 강조할 말과 설명 한 줄. */
-export function Row({ art, tile, title, strong, sub, more, right, onPress, label, inset = 0 }: {
-  art?: ArtName; tile?: string | [string, string]; more?: string; title: string; strong?: string; sub?: string; right?: ReactNode; onPress?: () => void; label?: string; inset?: number;
+export function Row({ art, tile, title, strong, sub, more, right, side, onPress, label, inset = 0 }: {
+  art?: ArtName; tile?: string | [string, string]; more?: string; title: string; strong?: string; sub?: string; right?: ReactNode; /** 줄과 따로 눌리는 버튼 */ side?: ReactNode; onPress?: () => void; label?: string; inset?: number;
 }) {
   const t = useTheme();
   const body = (
@@ -78,33 +88,25 @@ export function Row({ art, tile, title, strong, sub, more, right, onPress, label
     </>
   );
   const box = [u.row, { paddingHorizontal: inset }];
+  if (side && onPress) {
+    return (
+      <View style={u.sideRow}>
+        <View style={u.fill}><Press onPress={onPress} label={label} scale={0.98} style={[box, { paddingRight: 0 }]}>{body}</Press></View>
+        <View style={{ marginRight: Math.max(0, inset - 11) }}>{side}</View>
+      </View>
+    );
+  }
   return onPress ? <Press onPress={onPress} label={label} scale={0.98} style={box}>{body}</Press> : <View style={box}>{body}</View>;
 }
-export const Next = () => { const t = useTheme(); return <Ionicons name="chevron-forward" size={18} color={t.sub} />; };
+export const Next = () => { const t = useTheme(); return <Icon name="next" size={18} color={t.sub} />; };
 
-export const Head = ({ text, sub }: { text: string; sub?: string }) => (
-  <View style={u.head}>
-    <T as="head" accessibilityRole="header">{text}</T>
+export const Head = ({ text, sub, tight }: { text: string; sub?: string; tight?: boolean }) => (
+  <View style={[u.head, tight && { marginTop: 18, marginBottom: 8 }]}>
+    <T as={tight ? 'row' : 'head'} accessibilityRole="header">{text}</T>
     {!!sub && <Sub style={{ marginTop: 4 }}>{sub}</Sub>}
   </View>
 );
 export const Foot = ({ children }: { children: ReactNode }) => <Sub style={u.foot}>{children}</Sub>;
-
-/** 같은 너비로 나란히 놓는 선택 버튼 */
-export function Segment<K extends string>({ items, value, onChange }: { items: readonly (readonly [K, string])[]; value: K; onChange: (k: K) => void }) {
-  const t = useTheme();
-  return (
-    <View style={[u.seg, { backgroundColor: t.card }]}>
-      {items.map(([k, l]) => (
-        <View key={k} style={u.fill}>
-          <Press role="radio" checked={value === k} label={l} onPress={() => { tick(); onChange(k); }} style={[u.segItem, value === k && [u.segOn, { backgroundColor: t.raised }]]}>
-            <T as="small" style={{ color: value === k ? t.ink : t.sub, fontWeight: value === k ? '700' : '500' }}>{l}</T>
-          </Press>
-        </View>
-      ))}
-    </View>
-  );
-}
 
 /** 네 칸씩 줄을 맞춘 선택 칸 */
 export function Choices({ items, value, onChange }: { items: string[]; value: string; onChange: (v: string) => void }) {
@@ -132,16 +134,16 @@ export const Big = ({ text, onPress, soft, icon }: { text: string; onPress: () =
   const color = soft ? t.ink : t.onAccent;
   return (
     <Press onPress={onPress} label={text} style={[u.big, { flexDirection: 'row', gap: 6, backgroundColor: soft ? t.card : t.accent }]}>
-      {!!icon && <Ionicons name={icon} size={18} color={color} />}<T as="row" style={{ color, fontWeight: '700' }}>{text}</T>
+      {!!icon && <Icon name={icon} size={18} color={color} />}<T as="row" style={{ color, fontWeight: '700' }}>{text}</T>
     </Press>
   );
 };
-export const Chip = ({ icon, text, on, onPress, label }: { icon: IconName; text: string; on?: boolean; onPress: () => void; label?: string }) => {
+export const Chip = ({ icon, text, on, onPress, label }: { icon?: IconName; text: string; on?: boolean; onPress: () => void; label?: string }) => {
   const t = useTheme();
   const c = on ? t.hot : t.ink;
   return (
     <Press onPress={() => { tick(); onPress(); }} selected={on} label={label ?? text} style={[u.chip, { backgroundColor: on ? t.tint : t.card }]}>
-      <Ionicons name={icon} size={16} color={c} /><T as="small" style={{ color: c, fontWeight: '600' }}>{text}</T>
+      {icon && <Icon name={icon} size={16} color={c} />}<T as="small" style={{ color: c, fontWeight: '600' }}>{text}</T>
     </Press>
   );
 };
@@ -149,7 +151,7 @@ export const Chip = ({ icon, text, on, onPress, label }: { icon: IconName; text:
 export const Toggle = ({ on }: { on: boolean }) => {
   const t = useTheme();
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
-  Animated.spring(v, { toValue: on ? 1 : 0, speed: 24, bounciness: 4, useNativeDriver: native }).start();
+  useEffect(() => { Animated.spring(v, { toValue: on ? 1 : 0, speed: 24, bounciness: 4, useNativeDriver: native }).start(); }, [on, v]);
   return (
     <View style={[u.track, { backgroundColor: on ? t.accent : t.dark ? '#44474E' : '#D3D6DC' }]}>
       <Animated.View style={[u.knob, { transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }]} />
@@ -161,13 +163,11 @@ export const u = StyleSheet.create({
   fill: { flex: 1 },
   card: { borderRadius: 24, marginHorizontal: EDGE, paddingVertical: 8, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 76, paddingVertical: 12 },
+  sideRow: { flexDirection: 'row', alignItems: 'center' },
   rowText: { flex: 1, gap: 2 },
   tile: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   head: { paddingHorizontal: EDGE, marginTop: 40, marginBottom: 12 },
   foot: { paddingHorizontal: EDGE, marginTop: 16 },
-  seg: { flexDirection: 'row', marginHorizontal: EDGE, borderRadius: 14, padding: 4 },
-  segItem: { height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  segOn: { shadowColor: '#000000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: EDGE - 4 },
   cell: { width: '25%', padding: 4 },
   choice: { height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },

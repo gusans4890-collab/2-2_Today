@@ -1,25 +1,33 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { BlurView } from 'expo-blur';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Easing, Image, PanResponder, Platform, StyleSheet, useColorScheme, useWindowDimensions, View,
+  AccessibilityInfo, ActivityIndicator, Animated, Easing, PanResponder, Platform, StyleSheet, useColorScheme, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FindMarket } from './src/find';
-import { Detail, Filter, Standing } from './src/pages';
-import { Sheet } from './src/sheet';
-import { Events, Markets, Saved, Settings, Today } from './src/screens';
+import { useBack } from './src/back';
+import { goalOf } from './src/goal';
+import { DARK, TOSS } from './src/host';
+import { tossEntry } from './src/toss';
+import { Icon } from './src/icon';
+import { Intro } from './src/intro';
+import { FindEvent, FindMarket } from './src/find';
+import { Detail, Filter, Standing, Wed } from './src/pages';
+import { Period } from './src/period';
+import { PosterView } from './src/card';
+import { Events, Markets, My, SavedList, Today } from './src/screens';
 import { StoreProvider, useApp, type Page } from './src/state';
+import { shareOf, share } from './src/share';
+import { ToastBar } from './src/toast';
+import { Welcome } from './src/welcome';
 import { ThemeCtx, themes, useTheme } from './src/theme';
 import { Big, native, Press, T, tick } from './src/ui';
 
 if (native) SplashScreen.preventAutoHideAsync().catch(() => {});
 
-type Tab = 'today' | 'events' | 'markets' | 'saved' | 'settings';
-const TABS = [['today', '오늘', 'gift'], ['events', '행사', 'calendar'], ['markets', '장날', 'storefront'], ['saved', '찜', 'heart'], ['settings', '설정', 'person-circle']] as const;
-const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '늘 있는 혜택', filter: '필터', find: '시장 찾기' };
+type Tab = 'today' | 'events' | 'shows' | 'markets' | 'my';
+const TABS = [['today', '오늘', 'gift'], ['events', '행사', 'calendar'], ['shows', '공연', 'mask'], ['markets', '장날', 'store'], ['my', '마이', 'person']] as const;
+const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '쿠폰과 혜택', poster: '포스터', filter: '지역과 순서', period: '기간 고르기', saved: '찜', wed: '문화가 있는 날', find: '찾기' };
 
 export default function App() {
   const { width, height } = useWindowDimensions();
@@ -53,7 +61,7 @@ function Root({ framed = false }: { framed?: boolean }) {
   return (
     <StoreProvider open={open}>
       {(st) => {
-        const dark = st.mode === 'auto' ? system === 'dark' : st.mode === 'dark';
+        const dark = DARK && (st.mode === 'auto' ? system === 'dark' : st.mode === 'dark');
         return (
           <ThemeCtx.Provider value={dark ? themes.dark : themes.light}>
             <StatusBar style={dark ? 'light' : 'dark'} />
@@ -65,9 +73,15 @@ function Root({ framed = false }: { framed?: boolean }) {
   );
 }
 
-function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: () => void }) {
+/** 앱 화면과 그 위의 시작 화면. 목록이 와도 시작 화면이 처음부터 다시 움직이지 않게 따로 둔다. */
+function Shell(p: { framed: boolean; stack: Page[]; pop: () => void }) {
+  const { feed, failed } = useApp();
+  return <View style={s.fill}><Home {...p} /><Intro done={!!feed || failed} onShown={() => { if (native) SplashScreen.hideAsync().catch(() => {}); }} /></View>;
+}
+
+function Home({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: () => void }) {
   const t = useTheme();
-  const { feed, failed, load, now } = useApp();
+  const { feed, failed, load, now, goTop, welcomed, open } = useApp();
   const inset = useSafeAreaInsets();
   const top = framed ? 54 : inset.top;
   const bottom = framed ? 26 : inset.bottom;
@@ -79,6 +93,26 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
     AccessibilityInfo.isReduceMotionEnabled().then(setStill).catch(() => {});
   }, []);
 
+  useBack(tab !== 'today', () => setTab('today'));
+  // 한 번 연 탭만 만들어 두고, 나머지는 첫 화면이 다 나온 뒤에 하나씩 준비한다.
+  const [ready, setReady] = useState(1);
+  useEffect(() => {
+    if (!feed || ready >= TABS.length) return;
+    const id = setTimeout(() => setReady((n) => n + 1), ready === 1 ? 1200 : 300);
+    return () => clearTimeout(id);
+  }, [feed, ready]);
+  // 토스에서 공유한 주소로 열었으면 그 화면으로 간다.
+  const came = useRef(false);
+  useEffect(() => {
+    if (!feed || came.current) return;
+    came.current = true;
+    const goal = goalOf(tossEntry());
+    if (goal && 'tab' in goal) setTab(goal.tab);
+    else if (goal) open(goal.page);
+  }, [feed, open]);
+
+  const visited = useRef(new Set<Tab>());
+  visited.current.add(tab);
   if (!feed) {
     return (
       <View style={[s.fill, s.center, { backgroundColor: t.bg }]}>
@@ -89,44 +123,56 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
             <Big text="다시 불러오기" onPress={load} />
           </View>
         ) : <ActivityIndicator color={t.sub} />}
-        <Splash done={failed} />
       </View>
     );
   }
-  const show = (k: Tab, el: ReactNode) => <View key={k} style={[StyleSheet.absoluteFill, tab !== k && s.hidden]}>{el}</View>;
+  const show = (k: Tab, el: ReactNode) => (visited.current.has(k) || TABS.findIndex(([x]) => x === k) < ready) && <Pane key={k} on={tab === k} still={still}>{el}</Pane>;
   return (
     <View style={[s.fill, { backgroundColor: t.bg, overflow: 'hidden' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <Animated.View aria-hidden={stack.length > 0} style={[s.fill, { transform: [{ translateX: under.interpolate({ inputRange: [0, 1], outputRange: [0, -w * 0.28] }) }] }]}>
-        {show('today', <Today top={top} goSettings={() => setTab('settings')} goEvents={() => setTab('events')} goMarkets={() => setTab('markets')} />)}
+        {show('today', <Today top={top} goEvents={() => setTab('events')} goShows={() => setTab('shows')} goMarkets={() => setTab('markets')} />)}
         {show('events', <Events top={top} />)}
+        {show('shows', <Events top={top} shows />)}
         {show('markets', <Markets top={top} />)}
-        {show('saved', <Saved top={top} />)}
-        {show('settings', <Settings top={top} />)}
-        <BlurView intensity={60} tint={t.dark ? 'dark' : 'light'} style={[s.tabs, { paddingBottom: Math.max(bottom, 8), borderColor: t.line, backgroundColor: t.bar }]}>
+        {show('my', <My top={top} />)}
+        <View style={[s.tabs, { paddingBottom: Math.max(bottom, 8), borderColor: t.line, backgroundColor: t.bar }]}>
           {TABS.map(([k, label, icon]) => (
             <View key={k} style={s.fill}>
-              <Press role="tab" label={label} selected={tab === k} scale={0.9} onPress={() => { tick(); setTab(k); }} style={s.tab}>
-                <Ionicons name={tab === k ? icon : `${icon}-outline`} size={25} color={tab === k ? t.ink : t.sub} />
+              <Press role="tab" label={label} selected={tab === k} scale={0.9} onPress={() => { tick(); if (tab === k) goTop(k); else setTab(k); }} style={s.tab}>
+                <Icon name={icon} size={26} color={tab === k ? t.ink : t.mute} />
                 <T as="tiny" style={{ color: tab === k ? t.ink : t.sub }}>{label}</T>
               </Press>
             </View>
           ))}
-        </BlurView>
+        </View>
       </Animated.View>
       {stack.map((p, i) => (
         <Pushed key={i} page={p} top={top} w={w} still={still} under={i === 0 ? under : undefined} front={i === stack.length - 1} pop={pop} />
       ))}
-      <Sheet bottom={bottom} />
+      {welcomed === false && <Welcome top={top} bottom={bottom} />}
+      <ToastBar bottom={stack.length ? bottom + 104 : bottom + 72} />
       {framed && (
         <View style={s.status} pointerEvents="none" aria-hidden>
           <T style={[s.clock, { color: t.ink }]}>{Math.floor(now.minutes / 60)}:{String(now.minutes % 60).padStart(2, '0')}</T>
-          <View style={s.signals}><Ionicons name="cellular" size={16} color={t.ink} /><Ionicons name="wifi" size={17} color={t.ink} /><Ionicons name="battery-full" size={23} color={t.ink} /></View>
+          <View style={s.signals}>{[5, 8, 11].map((h) => <View key={h} style={{ width: 3, height: h, borderRadius: 1, backgroundColor: t.ink, alignSelf: 'flex-end' }} />)}<View style={[s.cell, { backgroundColor: t.ink }]} /></View>
         </View>
       )}
       {framed && <View style={[s.homeBar, { backgroundColor: t.ink }]} pointerEvents="none" />}
-      <Splash done />
     </View>
   );
+}
+
+/** 탭 하나의 화면. 바꾸면 살짝 떠오르며 나타나고, 보던 자리는 그대로 남는다. */
+function Pane({ on, still, children }: { on: boolean; still: boolean; children: ReactNode }) {
+  const v = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (!on || still) return;
+    v.setValue(0);
+    Animated.timing(v, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [on, still, v]);
+  return <Animated.View style={[StyleSheet.absoluteFill, !on && s.hidden, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
 }
 
 /** 오른쪽에서 밀려 들어오고, 오른쪽으로 밀면 닫히는 화면 */
@@ -134,6 +180,8 @@ function Pushed({ page, top, w, still, under, front, pop }: {
   page: Page; top: number; w: number; still: boolean; under?: Animated.Value; front: boolean; pop: () => void;
 }) {
   const t = useTheme();
+  const { feed, say } = useApp();
+  const link = shareOf(page, feed!);
   const own = useRef(new Animated.Value(0)).current;
   const slide = under ?? own; // 0 = 화면 밖, 1 = 다 들어옴
   useEffect(() => {
@@ -146,11 +194,7 @@ function Pushed({ page, top, w, still, under, front, pop }: {
     leaving.current = true;
     Animated.timing(slide, { toValue: 0, duration: still ? 0 : 240, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start(() => pop());
   }, [pop, slide, still]);
-  useEffect(() => {
-    if (!front) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
-    return () => sub.remove();
-  }, [front, back]);
+  useBack(true, back);
   const latest = useRef({ back, w });
   latest.current = { back, w };
   const pan = useRef(PanResponder.create({
@@ -165,32 +209,11 @@ function Pushed({ page, top, w, still, under, front, pop }: {
   return (
     <Animated.View {...pan.panHandlers} aria-hidden={!front} style={[StyleSheet.absoluteFill, s.push, { backgroundColor: t.bg, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [w, 0] }) }] }]}>
       <View style={[s.nav, { paddingTop: top }]}>
-        <Press label="뒤로" onPress={back} style={s.back}><Ionicons name="chevron-back" size={27} color={t.ink} /></Press>
+        {TOSS ? <View style={s.back} /> : <Press label="뒤로" onPress={back} style={s.back}><Icon name="back" size={27} color={t.ink} /></Press>}
         <T as="row">{TITLE[page.kind]}</T>
-        <View style={s.back} />
+        {link ? <Press label="공유하기" onPress={() => share(link, say)} style={s.back}><Icon name="share" size={24} color={t.ink} /></Press> : <View style={s.back} />}
       </View>
-      {page.kind === 'standing' ? <Standing /> : page.kind === 'find' ? <FindMarket /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
-    </Animated.View>
-  );
-}
-
-/** 시작 화면: 목록이 준비되면 아이콘이 커지며 사라진다. */
-function Splash({ done }: { done: boolean }) {
-  const v = useRef(new Animated.Value(0)).current;
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    if (!done) return;
-    if (native) SplashScreen.hideAsync().catch(() => {});
-    const a = Animated.timing(v, { toValue: 1, delay: 450, duration: 320, easing: Easing.in(Easing.cubic), useNativeDriver: native });
-    a.start(() => setGone(true));
-    return () => a.stop();
-  }, [done, v]);
-  if (gone) return null;
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: '#17171A', opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
-      <Animated.View style={{ transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] }}>
-        <Image source={require('./assets/splash-icon.png')} style={{ width: 180, height: 180 }} accessibilityLabel="오늘의 공짜" />
-      </Animated.View>
+      {page.kind === 'standing' ? <Standing /> : page.kind === 'saved' ? <SavedList /> : page.kind === 'wed' ? <Wed /> : page.kind === 'find' ? (page.of === 'events' ? <FindEvent /> : <FindMarket />) : page.kind === 'poster' ? <PosterView id={page.id} /> : page.kind === 'period' ? <Period of={page.of} at={page.at} close={back} /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
     </Animated.View>
   );
 }
@@ -205,7 +228,8 @@ const s = StyleSheet.create({
   island: { position: 'absolute', top: 23, alignSelf: 'center', width: 122, height: 35, borderRadius: 18, backgroundColor: '#000000' },
   status: { position: 'absolute', top: 0, left: 0, right: 0, height: 54, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 48, paddingRight: 30 },
   clock: { fontSize: 17, fontWeight: '700' },
-  signals: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  signals: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  cell: { width: 24, height: 12, borderRadius: 4, marginLeft: 3 },
   homeBar: { position: 'absolute', bottom: 8, alignSelf: 'center', width: 138, height: 5, borderRadius: 3 },
   tabs: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 7, overflow: 'hidden' },
   tab: { height: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },

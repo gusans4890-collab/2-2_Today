@@ -7,6 +7,7 @@ const SIDO = [
   ['서울', '서울'], ['부산', '부산'], ['대구', '대구'], ['인천', '인천'], ['대전', '대전'], ['울산', '울산'], ['세종', '세종'],
   ['경기', '경기'], ['강원', '강원'], ['충청북도', '충북'], ['충청남도', '충남'], ['전북', '전북'], ['전라북도', '전북'],
   ['전남', '전남광주'], ['전라남도', '전남광주'], ['광주', '전남광주'], ['경상북도', '경북'], ['경상남도', '경남'], ['제주', '제주'],
+  ['충북', '충북'], ['충남', '충남'], ['경북', '경북'], ['경남', '경남'],
 ];
 export const sidoOf = (addr) => SIDO.find(([p]) => addr.startsWith(p))?.[1] ?? '';
 export const cityOf = (addr) => {
@@ -56,12 +57,12 @@ export function toFestival(r) {
   if (!title || !starts || !ends || span(starts, ends) > 92) return null;
   return { id: `fest-${title}-${starts}`, title, name: title, kind: '축제', starts, ends, time: '', who: '', fee: '', about: text(r.FSTVL_CO).split('+').join(', '), ...base(r) };
 }
-// 무료라고 적힌 짧은 공연만 쓴다. 기간이 길면 어느 날 하는지 알 수 없다.
+// 짧은 공연만 쓴다. 기간이 길면 어느 날 하는지 알 수 없다.
 export function toShow(r) {
   const starts = day(r.EVENT_START_DATE), ends = day(r.EVENT_END_DATE), title = text(r.EVENT_NM);
-  if (text(r.CHRGE_INFO) !== '무료' || !title || !starts || !ends || span(starts, ends) > 14 || /교육/.test(title)) return null;
+  if (!title || !starts || !ends || span(starts, ends) > 14 || /교육/.test(title)) return null;
   const t = [text(r.EVENT_START_TIME), text(r.EVENT_END_TIME)].filter((x) => /^\d\d:\d\d$/.test(x));
-  return { id: `show-${title}-${starts}`, title, name: title, kind: '공연', starts, ends, time: t.join('~'), who: text(r.ENTNC_AGE), fee: '무료', about: '', ...base(r) };
+  return { id: `show-${title}-${starts}`, title, name: title, kind: '공연', starts, ends, time: t.join('~'), who: text(r.ENTNC_AGE), fee: text(r.CHRGE_INFO), about: '', ...base(r) };
 }
 
 async function getAll(pk) {

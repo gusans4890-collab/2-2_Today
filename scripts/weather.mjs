@@ -44,9 +44,10 @@ export async function addWeather(key, areas) {
     cells.set(`${nx},${ny}`, [...(cells.get(`${nx},${ny}`) ?? []), a]);
   }
   const todo = [...cells];
-  let wrong = '';
+  let wrong = '', lost = 0;
   const work = async () => {
-    for (let c = todo.pop(); c && !wrong; c = todo.pop()) {
+    // 처음부터 줄줄이 안 되면 포털에 닿지 않는 것이라 더 기다리지 않는다.
+    for (let c = todo.pop(); c && !wrong && lost < 8; c = todo.pop()) {
       const [nx, ny] = c[0].split(',');
       const q = new URLSearchParams({ serviceKey: key, dataType: 'JSON', numOfRows: 330, pageNo: 1, base_date: date, base_time: time, nx, ny });
       try {
@@ -55,7 +56,8 @@ export async function addWeather(key, areas) {
         const r = JSON.parse(await res.text()).response;
         if (r?.header?.resultCode !== '00') continue;
         c[1].forEach((a) => { a.sky = toHours(r.body.items.item); });
-      } catch { /* 이 동네만 날씨를 비워 둔다. 주소에 키가 있어 오류는 찍지 않는다. */ }
+        lost = 0;
+      } catch { lost++; /* 이 동네만 날씨를 비워 둔다. 주소에 키가 있어 오류는 찍지 않는다. */ }
     }
   };
   await Promise.all([work(), work(), work(), work()]);

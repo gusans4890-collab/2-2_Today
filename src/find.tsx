@@ -1,10 +1,12 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, TextInput, View } from 'react-native';
+import { Icon } from './icon';
 import type { Market } from './feed';
 import { marketOn, nextMarketDays } from './market';
 import { origin } from './order';
 import { findMarkets } from './search';
+import { EventCard } from './card';
+import { Heart } from './rows';
 import { sorted, useApp } from './state';
 import { EDGE, type, useTheme } from './theme';
 import { Foot, Head, Press, Row, Sub, T } from './ui';
@@ -21,12 +23,40 @@ function Found({ m }: { m: Market }) {
   const { now, open } = useApp();
   const { when, date } = nextText(m, now);
   const ends = m.days.map((d) => d % 10).join('·');
-  return <Row tile={m.days.slice(0, 2).map((d) => d % 10).join('·')} title={m.name} strong={when} sub={`${when === '오늘 장날' ? '' : `${date}, `}끝자리 ${ends}일`} more={m.addr} onPress={() => open({ kind: 'market', id: m.id })} inset={EDGE} />;
+  return <Row tile={m.days.slice(0, 2).map((d) => d % 10).join('·')} title={m.name} strong={when} sub={`${when === '오늘 장날' ? '' : `${date}, `}끝자리 ${ends}일`} more={m.addr} onPress={() => open({ kind: 'market', id: m.id })} inset={EDGE} side={<Heart id={m.id} name={m.name} />} />;
+}
+
+function Box({ text, setText, hint, label }: { text: string; setText: (v: string) => void; hint: string; label: string }) {
+  const t = useTheme();
+  return (
+      <View style={[s.box, { backgroundColor: t.card }]}>
+        <Icon name="search" size={20} color={t.sub} />
+        <TextInput value={text} onChangeText={setText} autoFocus placeholder={hint} placeholderTextColor={t.sub} accessibilityLabel={label} returnKeyType="search" autoCorrect={false}
+          style={[type.row, s.input, { color: t.ink, fontWeight: '500' }]} />
+        {!!text && <Press label="지우기" onPress={() => setText('')} style={s.clear}><Icon name="clear" size={20} color={t.sub} /></Press>}
+      </View>
+  );
+}
+/** 다가오는 무료 행사와 축제를 이름, 장소, 지역으로 찾는 화면 */
+export function FindEvent() {
+  const { feed, now } = useApp();
+  const [text, setText] = useState('');
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = useMemo(() => (words.length ? [...feed!.events, ...feed!.festivals].filter((e) => {
+    const all = [e.title, e.name, e.place, e.sido, e.gu, e.kind, e.host].join(' ').toLowerCase();
+    return e.ends >= now.today && words.every((w) => all.includes(w));
+  }) : []), [feed, now.today, text]);
+  return (
+    <View style={s.fill}>
+      <Box text={text} setText={setText} hint="행사 이름, 장소, 지역" label="행사 검색" />
+      <FlatList data={found} keyExtractor={(e) => e.id} renderItem={({ item }) => <EventCard e={item} />} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={s.list} showsVerticalScrollIndicator={false}
+        ListHeaderComponent={found.length ? <Sub style={s.count}>{`${found.length}개를 찾았어요`}</Sub> : <Foot>{words.length ? '찾는 행사가 없어요. 낱말을 짧게 써 보세요.' : '예: 불꽃, 카운트다운, 미술관, 부산'}</Foot>} />
+    </View>
+  );
 }
 
 /** 전국의 장을 이름이나 동네로 찾는 화면 */
 export function FindMarket() {
-  const t = useTheme();
   const app = useApp();
   const [text, setText] = useState('');
   const all = app.feed!.markets;
@@ -38,12 +68,7 @@ export function FindMarket() {
   const list = found.length ? found : near;
   return (
     <View style={s.fill}>
-      <View style={[s.box, { backgroundColor: t.card }]}>
-        <Ionicons name="search" size={20} color={t.sub} />
-        <TextInput value={text} onChangeText={setText} autoFocus placeholder="시장 이름이나 동네" placeholderTextColor={t.sub} accessibilityLabel="시장 검색" returnKeyType="search" autoCorrect={false}
-          style={[type.row, s.input, { color: t.ink, fontWeight: '500' }]} />
-        {asked && <Press label="지우기" onPress={() => setText('')} style={s.clear}><Ionicons name="close-circle" size={20} color={t.sub} /></Press>}
-      </View>
+      <Box text={text} setText={setText} hint="시장 이름이나 동네" label="시장 검색" />
       <FlatList data={list} keyExtractor={(m) => m.id} renderItem={({ item }) => <Found m={item} />} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={s.list} showsVerticalScrollIndicator={false}
         ListHeaderComponent={found.length ? <Sub style={s.count}>{`전국에서 ${found.length}곳을 찾았어요`}</Sub> : (
           <>

@@ -1,6 +1,6 @@
 {
   "festivals": {
-    "2026년 제8회 운정호수공원 불꽃축제": { "checked": "2026-12-23", "name": "운정호수공원 불빛정원", "fee": "무료", "link": "https://korean.visitkorea.or.kr/kfes/detail/fstvlDetail.do?cmsCntntsId=2789700", "about": "불꽃쇼는 10월 31일에 끝났고, 빛 조형물을 볼 수 있는 불빛정원은 12월 31일까지 매일 열어요." },
+    "2026년 제8회 운정호수공원 불꽃축제": { "checked": "2026-12-23", "title": "운정호수공원 불빛정원", "name": "운정호수공원 불빛정원", "fee": "무료", "link": "https://korean.visitkorea.or.kr/kfes/detail/fstvlDetail.do?cmsCntntsId=2789700", "about": "불꽃쇼는 10월 31일에 끝났고, 빛 조형물을 볼 수 있는 불빛정원은 12월 31일까지 매일 열어요." },
     "겨울빛축제": { "checked": "2026-12-23", "name": "함평 겨울빛축제", "starts": "2026-12-18", "ends": "2026-12-31", "time": "16:00~21:00", "fee": "무료" },
     "한겨울 분천 산타마을 축제": { "checked": "2026-12-23", "fee": "입장료는 확인하지 못했어요. 썰매장, 놀이터, 미니기차는 돈을 내요" },
     "광복로겨울빛트리축제": { "checked": "2026-12-23", "name": "광복로 겨울빛 트리축제", "link": "https://www.visitbusan.net/schedule/view.do?boardId=BBS_0000009&dataSid=6505&menuCd=DOM_000000204012000000" },
@@ -10,6 +10,7 @@
     "얼음나라화천 산천어축제": { "checked": "2026-12-23" },
     "해넘이해맞이축제": { "checked": "2026-12-23", "name": "땅끝 해넘이 해맞이 축제" },
     "호미곶한민족해맞이축전": { "checked": "2026-12-23" },
+    "장승포항송년불꽃축제": { "checked": "2026-12-29", "cancelled": true },
     "정서진 해넘이 행사": { "checked": "2026-12-23", "cancelled": true }
   },
   "shows": {

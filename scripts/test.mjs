@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
+import { mkdtemp } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { marketOn, nextMarketDays } from '../src/market.ts';
 import { order } from '../src/order.ts';
+import { goalOf, pathOf } from '../src/goal.ts';
+import { nextWednesday } from '../src/culture-day.ts';
+import { placeWord, toTour } from './tour.mjs';
+import { cost } from './cost.mjs';
 import { findMarkets } from '../src/search.ts';
 import { hasPlace, mapQuery, naverMap } from '../src/naver.ts';
 import { marketDays, sidoOf, toFestival, toMarket, toShow } from './public-data.mjs';
-import { isFree, parseItems, toCulture, listAll } from './culture.mjs';
+import { isFree, parseItems, toCulture, listAll, culture } from './culture.mjs';
 import { tidyKey } from './key.mjs';
 import { baseTime, skyCode, toAreas, toGrid, toHours } from './weather.mjs';
 import { whoWith } from './with.mjs';
@@ -55,7 +62,7 @@ assert.equal(toMarket(jang).name, '덕하시장');
 assert.equal(toMarket(jang).lat, undefined);
 assert.equal(toMarket({ ...jang, MRKT_ESTBL_CYCLE: '매일' }), null);
 assert.equal(toFestival({ FSTVL_NM: '일년 내내', FSTVL_START_DATE: '2026-01-01', FSTVL_END_DATE: '2026-12-31' }), null);
-assert.equal(toShow({ EVENT_NM: '공연', CHRGE_INFO: '유료', EVENT_START_DATE: '2026-12-26', EVENT_END_DATE: '2026-12-26' }), null);
+assert.equal(toShow({ EVENT_NM: '공연', CHRGE_INFO: '유료', EVENT_START_DATE: '2026-01-01', EVENT_END_DATE: '2026-12-26' }), null);
 const [it] = parseItems('<items><item><seq>9</seq><title><![CDATA[[부산] 가 &amp; 나]]></title><startDate>20261220</startDate><endDate>20261231</endDate><price>전석 무료</price><area>부산</area><placeAddr>부산광역시 중구 1</placeAddr><gpsX>129.03</gpsX><gpsY>35.1</gpsY></item></items>');
 { // 한 이름만 통하는 서버에서도 모든 쪽을 읽는다
   const all = Array.from({ length: 35 }, (_, i) => i);
@@ -97,6 +104,24 @@ assert.deepEqual(nextMarketDays([3, 8], '2026-12-23', 1), ['2026-12-23']);
   assert.deepEqual(applyChecked(['가', '나', '다', '라'].map(f), known).map((e) => [e.title, e.sure, e.starts]), [['가', true, '2026-12-30'], ['다', false, '2026-12-31'], ['라', false, '2026-12-31']]);
   assert.ok(canAsk({ phone: '02' }) && !canAsk({ link: '', phone: '' }));
 }
+{ // 전국 행사: 포털이 거절하면 쉬었다가 다시 묻고, 연결이 끊기면 받아 둔 것을 쓴다
+  const file = path.join(await mkdtemp(path.join(os.tmpdir(), 'today-')), 'cache.json');
+  const real = globalThis.fetch;
+  const item = (n) => `<item><seq>${n}</seq><title>행사${n}</title><price>무료</price><startDate>20261201</startDate><endDate>20270101</endDate><placeAddr>부산광역시 중구 1</placeAddr></item>`;
+  let busy = 2;
+  const waits = [];
+  globalThis.fetch = async (u) => {
+    if (String(u).includes('period2')) return new Response(`<resultCode>00</resultCode><totalCount>3</totalCount>${[1, 2, 3].map(item).join('')}`);
+    return busy-- > 0 ? new Response('', { status: 429 }) : new Response(`<resultCode>00</resultCode>${item(new URL(u).searchParams.get('seq'))}`);
+  };
+  const get = (o) => culture('k', file, '2026-12-29', '2027-01-12', { wait: async (ms) => { waits.push(ms); }, ...o });
+  assert.equal((await get({ most: 0 })).length, 0);
+  assert.equal((await get()).length, 3);
+  assert.deepEqual(waits.filter((x) => x >= 15000), [15000, 30000]);
+  globalThis.fetch = async () => new Response('', { status: 401 });
+  assert.equal((await get()).length, 3);
+  globalThis.fetch = real;
+}
 { // 시장 찾기
   const l = [['모란민속5일장', '경기', '성남시'], ['화천전통시장', '강원', '화천군'], ['장흥토요시장', '전남광주', '장흥군'], ['성남중앙시장', '경기', '성남시']].map(([name, sido, city]) => ({ id: name, name, sido, city, addr: `${sido} ${city} 1` }));
   const f = (x) => findMarkets(l, x).map((m) => m.name);
@@ -123,4 +148,82 @@ assert.equal(mapQuery({ gu: '강남구', place: '서울시 강남구 가로수�
 assert.equal(mapQuery({ gu: '파주시', addr: '경기도 파주시 경의로 1151', place: '운정호수공원' }), '경기도 파주시 경의로 1151');
 assert.ok(hasPlace({ place: '상촌재' }) && !hasPlace({ place: '온라인 접수' }) && !hasPlace({ place: '공연별 상이' }));
 assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.com/p/search/a%2Fb%3F');
+{ // 한국관광공사
+  const r = { contentid: '1', title: '횡성한우축제', addr1: '강원특별자치도 횡성군 횡성읍', eventstartdate: '20271001', eventenddate: '20271005', firstimage: 'http://tong.visitkorea.or.kr/a.jpg', mapx: '127.98', mapy: '37.49' };
+  const e = toTour(r, { usetimefestival: '입장료 무료<br>체험 일부 유료 10,000원', eventplace: '섬강둔치 일원' });
+  assert.deepEqual([e.sido, e.gu, e.starts, e.img, e.cost, e.lat], ['강원', '횡성군', '2027-10-01', 'https://tong.visitkorea.or.kr/a.jpg', '입장 무료', 37.49]);
+  assert.equal(toTour(r).cost, '요금 확인');
+  assert.equal(placeWord({ spot: '마포아트센터 대극장' }), '마포아트센터');
+  assert.equal(placeWord({ spot: '온라인' }), '');
+}
+{ // 요금
+  assert.deepEqual(cost('', true), { free: true, cost: '무료' });
+  assert.equal(cost('R석 70,000원 S석 55,000원', false).cost, '55,000원부터');
+  assert.equal(cost('전석3만원 (성동구민 1만5천원)', false).cost, '30,000원');
+  assert.equal(cost('전석 50,000원 학생, 장애인 할인 30%', false).cost, '50,000원');
+  assert.equal(cost('관람료 선택제 1천원 3천원', false).cost, '1,000원부터');
+  assert.equal(cost('', false).cost, '요금 확인');
+  assert.ok(ev({ title: '프린세스 캐치! 티니핑 뮤지컬', kind: '뮤지컬/오페라' }).includes('kid'));
+}
+{ // 토스에서 공유한 주소
+  assert.deepEqual(goalOf('intoss://todayfree/event/pick-1?x=1'), { page: { kind: 'event', id: 'pick-1' } });
+  assert.deepEqual(goalOf(pathOf({ kind: 'market', id: 'jang-모란 장/1' })), { page: { kind: 'market', id: 'jang-모란 장/1' } });
+  assert.equal(goalOf('intoss://other/event/1'), null);
+}
+{ // 문화가 있는 날
+  assert.deepEqual(nextWednesday('2026-12-29'), { date: '2026-12-30', movie: true });
+  assert.deepEqual(nextWednesday('2027-01-06'), { date: '2027-01-06', movie: false });
+  assert.equal(nextWednesday('2027-01-07').movie, true);
+}
+{
+  const { booking } = await import('./book.mjs');
+  assert.deepEqual(booking('https://nol.yanolja.com/ticket/products/26016385'), { book: 'https://nol.yanolja.com/ticket/products/26016385', bookAt: 'now' });
+  assert.equal(booking('https://www.sdfac.or.kr/kor/plan_view.do?p_idx=1&_csrf=abc').book, 'https://www.sdfac.or.kr/kor/plan_view.do?p_idx=1');
+  assert.equal(booking('https://www.gdfac.or.kr/product/ko/performance/258550').bookAt, 'page');
+  for (const x of ['', '-', 'https://www.instagram.com/amdaco/', 'https://www.seoulphil.or.kr/perf/list', 'https://a.kr/', 'javascript:alert(1)']) assert.deepEqual(booking(x), {});
+}
+{
+  const { cost } = await import('./cost.mjs');
+  assert.equal(cost('3,000~5,000원').cost, '3,000원부터');
+  assert.equal(cost('12만원').cost, '120,000원');
+  for (const x of ['', '홈페이지 참고', '상이']) assert.equal(cost(x).cost, '요금 확인');
+  assert.equal(cost('유료').cost, '유료');
+}
+{
+  const { fixKnown } = await import('./checked.mjs');
+  const k = { '2026년 제8회 가나 축제': { checked: '2026-12-23', name: '가나 정원', fee: '무료' }, '다 축제': { checked: '2026-12-23', cancelled: true } };
+  const l = fixKnown(['가나 축제', '다 축제', '라 축제'].map((title) => ({ title, name: title, starts: '2026-12-01', sure: true })), k);
+  assert.deepEqual(l.map((e) => [e.name, e.sure]), [['가나 정원', true], ['라 축제', true]]);
+}
+{
+  const { yearEnd } = await import('../src/when.ts');
+  assert.deepEqual(['2026-12-29', '2027-01-01', '2027-01-02', '2027-11-30', '2027-12-01'].map(yearEnd), ['2027-01-01', '2027-01-01', '', '', '2028-01-01']);
+}
+{
+  const { prices, cost } = await import('./cost.mjs');
+  assert.deepEqual([prices('3만 5천원'), prices('4만 4천원, 5만원'), prices('3만5,000원'), prices('3만~5만원'), prices('10,000~20,000원'), prices('5천원'), prices('R석 55,000원 / S석 4만원')], [[35000], [44000, 50000], [35000], [30000, 50000], [10000, 20000], [5000], [55000, 40000]]);
+  assert.equal(cost('전석 5만 5천 원').cost, '55,000원');
+  const { plain } = await import('./culture.mjs');
+  assert.deepEqual(['뮤지컬 &amp;lt;불편한 편의점&amp;gt;', '가&amp;lt;br/&amp;gt;나', 'A &amp;amp;times; B', 'M&uuml;ller &#8211; x', '&lt;LOVE&gt;'].map(plain), ['뮤지컬 〈불편한 편의점〉', '가 나', 'A × B', 'Müller – x', '〈LOVE〉']);
+  const { twins } = await import('./twin.mjs');
+  const e = (title, starts, ends, lat = 37.5, lon = 127) => ({ title, starts, ends, lat, lon, sido: '서울' });
+  assert(twins(e('서울컨템포콰이어 제10회 정기연주회', '2026-12-29', '2026-12-29'), e('제10회 서울컨템포콰이어 정기연주회', '2026-12-29', '2026-12-29')));
+  assert(twins(e('[강남문화재단] 강남심포니오케스트라 제121회 정기연주회 [2027 신년음악회]', '2027-01-20', '2027-01-20'), e('강남심포니 신년음악회', '2027-01-20', '2027-01-20')));
+  const sam = { place: '삼청각 일화당' };
+  assert(twins({ ...e('[삼청각] 수요 상설 공연 [삼청일화예술단]', '2026-02-25', '2026-12-30'), ...sam }, { ...e('삼청각 수요상설공연, 三淸: 삼청', '2026-02-25', '2026-12-30'), ...sam }));
+  assert(!twins(e('마포문화재단 신년음악회', '2027-01-20', '2027-01-20'), e('강남심포니 신년음악회', '2027-01-20', '2027-01-20')));
+  assert(!twins(e('2026 서울라이트 광화문', '2026-12-11', '2027-01-10'), e('서울라이트 DDP 겨울', '2026-12-17', '2026-12-31', 37.567, 127.09)));
+}
+{
+  const { wrong, keepSky } = await import('./publish.mjs');
+  const area = (sky) => ({ sido: '서울', name: '중구', ...(sky ? { sky } : {}) });
+  assert.deepEqual(keepSky({ areas: [area()] }, { areas: [area({ a: 'S' })] }).areas[0].sky, { a: 'S' });
+  assert.deepEqual(keepSky({ areas: [area({ b: 'R' })] }, { areas: [area({ a: 'S' })] }).areas[0].sky, { b: 'R' });
+  assert.equal(keepSky({ areas: [area()] }, null).areas[0].sky, undefined);
+  const feed = (n, more = {}) => ({ events: Array.from({ length: n }, (_, i) => ({ id: `seoul-${i}` })), festivals: [], markets: Array(300).fill({}), ...more });
+  assert.equal(wrong(feed(200), null), '');
+  assert.equal(wrong(feed(200), feed(300), 'ab+c/d=='), '');
+  assert(wrong(feed(10), null) && wrong(feed(100), feed(700)) && wrong(feed(200, { markets: [] }), null));
+  assert(wrong(feed(200, { source: 'x ab+c/d==' }), null, 'ab+c/d==') && wrong(feed(200, { source: 'ab%2Bc%2Fd%3D%3D' }), null, 'ab+c/d=='));
+}
 console.log('통과');

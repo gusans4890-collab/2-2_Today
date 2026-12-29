@@ -1,0 +1,80 @@
+# 행사 목록을 하루 세 번 새로 모아 feed 브랜치에 올린다. 앱은 거기서 목록을 받는다.
+# 전국 행사와 날씨는 저장소 비밀 값 DATA_GO_KR_KEY(공공데이터포털 인증키)가 있을 때만 들어간다.
+name: 행사 목록
+on:
+  schedule:
+    - cron: '10 21,3,9 * * *' # 한국 시간 06:10, 12:10, 18:10
+  workflow_dispatch:
+    inputs:
+      turn: { description: 몇 번째 시도인지, default: '1' }
+  push:
+    branches: [main, claude/app-feel]
+    paths: ['scripts/**', 'data/**', 'public/place/**', '.github/workflows/feed.yml']
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: feed
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            data/culture-cache.json
+            data/tour-cache.json
+            data/public.json
+            public/thumb
+          key: collect-${{ github.run_id }}
+          restore-keys: collect-
+      # 공공데이터포털은 해외 주소를 가끔 막는다. 막힌 컴퓨터면 받아 둔 것으로 올리고, 끝에서 다른 컴퓨터로 다시 한다.
+      - name: 공공데이터포털에 닿는지 보기
+        id: portal
+        run: if curl -s -o /dev/null -m 20 --retry 2 --retry-all-errors https://apis.data.go.kr/; then echo ok=1 >> "$GITHUB_OUTPUT"; else echo '::warning::이 컴퓨터에서는 공공데이터포털에 닿지 않습니다'; fi
+      - name: 모으기
+        run: node scripts/collect.mjs
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      - uses: actions/cache/save@v5
+        if: always()
+        with:
+          path: |
+            data/culture-cache.json
+            data/tour-cache.json
+            data/public.json
+            public/thumb
+          key: collect-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: 올릴 것 살피기
+        run: node scripts/publish.mjs out
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          LAST: https://raw.githubusercontent.com/${{ github.repository }}/refs/heads/feed/feed.json
+      - name: 올리기
+        working-directory: out
+        run: |
+          git init -q -b feed
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "행사 목록 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -qf "https://github.com/${{ github.repository }}.git" feed
+        env:
+          TOKEN: ${{ github.token }}
+      - name: 다른 컴퓨터로 다시 하기
+        if: steps.portal.outputs.ok != '1' && fromJSON(inputs.turn || '1') < 5
+        continue-on-error: true
+        run: gh workflow run feed.yml -R "${{ github.repository }}" --ref "${{ github.ref_name }}" -f turn=$((TURN + 1))
+        env:
+          TURN: ${{ fromJSON(inputs.turn || '1') }}
+          GH_TOKEN: ${{ github.token }}
+      # 두 달 동안 저장소가 조용하면 GitHub가 예약 실행을 끄므로 켜 둔 상태를 새로 적는다.
+      - name: 예약 이어 가기
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/feed.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,21 +1,25 @@
 import { View } from 'react-native';
-import { type, useTheme } from './theme';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { type } from './theme';
 import { T } from './ui';
-/** 장바구니 로고. 그림 파일 없이 그려서 흰 화면과 검은 화면 어디서나 또렷하다. 100칸 기준의 자리 값이다. */
-export function Mark({ size }: { size: number }) {
-  const { dark } = useTheme();
-  const k = size / 100;
-  const bar = dark ? '#F7F4ED' : '#17171A', handle = '#FFD54A';
+
+/** 막대 네 개의 왼쪽 자리 */
+export const BARS = [20.35, 36.85, 53.35, 69.85];
+/** 로고는 살구색과 흰색뿐이다. 아이콘과 시작 화면은 살구 바탕에 흰 선물, 앱 안에서는 뒤집어 흰 바탕에 살구 선물 */
+export const APRICOT = '#FFB23E';
+export const BOW = 'M50 42C46 25 29 20 27 30s10 12 23 12zM50 42c4-17 21-22 23-12s-10 12-23 12z';
+/** 막대 네 개와 리본으로 만든 선물 상자. 앱 아이콘(assets/art-src/logo.svg)과 같은 모양이다. field는 살구색 바탕 위에 놓일 때로, 흰 칸을 깐다. */
+export function Mark({ size, field }: { size: number; field?: boolean }) {
   return (
-    <View style={{ width: size, height: size }} aria-hidden>
-      <View style={{ position: 'absolute', left: 30.5 * k, top: 12.5 * k, width: 39 * k, height: 27.5 * k, borderWidth: 9 * k, borderBottomWidth: 0, borderColor: handle, borderTopLeftRadius: 19.5 * k, borderTopRightRadius: 19.5 * k }} />
-      {[30.5, 60.5].map((x) => <View key={x} style={{ position: 'absolute', left: x * k, top: 35 * k, width: 9 * k, height: 9.5 * k, borderRadius: 4.5 * k, backgroundColor: handle }} />)}
-      {[14, 33.67, 53.33, 73].map((x) => <View key={x} style={{ position: 'absolute', left: x * k, top: 48 * k, width: 13 * k, height: 36 * k, borderRadius: 6.5 * k, backgroundColor: bar }} />)}
-    </View>
+    <Svg width={size} height={size} viewBox={field ? '6 8.500 88 88' : '18 21 64 64'} aria-hidden>
+      {field && <Rect x={6} y={8.5} width={88} height={88} rx={25} fill="#FFFFFF" />}
+      {BARS.map((x) => <Rect key={x} x={x} y={48} width={10} height={33} rx={5} fill={APRICOT} />)}
+      <Path d={BOW} fill="none" stroke={APRICOT} strokeWidth={7.8} strokeLinejoin="round" />
+    </Svg>
   );
 }
 export const Logo = () => (
-  <View accessible accessibilityRole="image" accessibilityLabel="오늘의 공짜" style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: -4 }}>
-    <Mark size={34} /><T style={[type.head, { fontWeight: '800' }]}>오늘의 공짜</T>
+  <View accessible accessibilityRole="image" accessibilityLabel="오늘의 공짜" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <Mark size={34} field /><T style={[type.head, { fontWeight: '800' }]}>오늘의 공짜</T>
   </View>
 );
