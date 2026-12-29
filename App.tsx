@@ -224,7 +224,7 @@ function Splash({ done }: { done: boolean }) {
   }, [done, v]);
   if (gone) return null;
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: '#FFC453', opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: '#FFFFFF', opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
       <Animated.View style={{ transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] }}>
         <Image source={require('./assets/splash-icon.png')} style={{ width: 180, height: 180 }} accessibilityLabel="오늘의 공짜" />
       </Animated.View>

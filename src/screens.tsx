@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './icon';
 import { brandArt, type ArtName } from './art';
@@ -22,12 +22,16 @@ export const updated = (iso: string) => {
 };
 
 /** 큰 제목이 있고, 내리면 위에 작은 제목이 나타나는 화면. list가 있으면 긴 목록으로 그린다. */
-function Screen<X extends { id: string }>({ id, title, small, watch, plain, top, action, children, list, row, empty, foot }: {
-  id: string; title?: string; small?: string; /** 바뀌면 맨 위로 돌아가는 값 */ watch?: string; /** 큰 제목을 직접 그린다 */ plain?: boolean; top: number; action?: ReactNode; children?: ReactNode; list?: X[]; row?: (x: X) => ReactNode; empty?: ReactNode; foot?: ReactNode;
+function Screen<X extends { id: string }>({ id, title, small, watch, plain, spare, top, action, children, list, row, empty, foot }: {
+  id: string; title?: string; small?: string; /** 바뀌면 맨 위로 돌아가는 값 */ watch?: string; /** 큰 제목을 직접 그린다 */ plain?: boolean; /** 화면에 남는 높이를 알려 준다. 모자라면 음수 */ spare?: (h: number) => void; top: number; action?: ReactNode; children?: ReactNode; list?: X[]; row?: (x: X) => ReactNode; empty?: ReactNode; foot?: ReactNode;
 }) {
   const t = useTheme();
   const app = useApp();
-  const inset = useSafeAreaInsets().bottom;
+  const safe = useSafeAreaInsets();
+  const inset = safe.bottom || (top > safe.top ? 26 : 0); // PC 미리보기의 틀에는 아래 여백이 따로 있다.
+  const size = useRef({ all: 0, used: 0 }).current;
+  const under = plain ? 74 + Math.max(0, inset - 8) : 96 + inset;
+  const tell = () => { if (size.all && size.used) spare?.(Math.floor(size.all - size.used - under - top - 12)); };
   const y = useRef(new Animated.Value(0)).current;
   const ref = useRef<{ scrollTo?: (o: object) => void; scrollToOffset?: (o: object) => void }>(null);
   // 보고 있는 탭을 다시 누르면 맨 위로 올라간다.
@@ -43,13 +47,13 @@ function Screen<X extends { id: string }>({ id, title, small, watch, plain, top,
   useEffect(() => { if (old.current !== watch) { old.current = watch; ref.current?.scrollToOffset?.({ offset: 0, animated: false }); } }, [watch]);
   const bar = y.interpolate({ inputRange: [34, 62], outputRange: [0, 1], extrapolate: 'clamp' });
   const shared = {
-    contentContainerStyle: { paddingTop: top + 12, paddingBottom: plain ? 74 + Math.max(0, inset - 8) : 96 + inset }, scrollEventThrottle: 16, alwaysBounceVertical: !!list, showsVerticalScrollIndicator: false,
+    contentContainerStyle: { paddingTop: top + 12, paddingBottom: under }, scrollEventThrottle: 16, alwaysBounceVertical: !!list, showsVerticalScrollIndicator: false,
     onScroll: Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: native }),
     refreshControl: <RefreshControl refreshing={app.loading} onRefresh={app.load} tintColor={t.sub} progressViewOffset={top} />,
   };
-  const header = <View>{!plain && <View style={s.titleLine}><T as="title" style={[s.title, s.fill]} accessibilityRole="header">{title}</T>{action}</View>}{children}</View>;
+  const header = <View onLayout={spare && ((e) => { size.used = e.nativeEvent.layout.height; tell(); })}>{!plain && <View style={s.titleLine}><T as="title" style={[s.title, s.fill]} accessibilityRole="header">{title}</T>{action}</View>}{children}</View>;
   return (
-    <View style={s.fill}>
+    <View style={s.fill} onLayout={spare && ((e) => { size.all = e.nativeEvent.layout.height; tell(); })}>
       {list ? (
         <Animated.FlatList ref={ref as never} {...shared} data={list as never[]} keyExtractor={(x) => (x as X).id} initialNumToRender={7} maxToRenderPerBatch={6} windowSize={7} removeClippedSubviews={native} renderItem={({ item }) => <>{row!(item as X)}</>}
           ListHeaderComponent={header} ListEmptyComponent={<View>{empty}</View>} ListFooterComponent={<View>{foot}</View>} />
@@ -99,27 +103,28 @@ export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEv
   const locate = useHere('events');
   const go = (cat: string) => { setDay(''); setWho('all'); setCat(cat); app.setPrice('free'); goEvents(); };
   const wed = nextWednesday(now.today);
-  // 토스 안에서는 위쪽 막대만큼 화면이 낮다. 낮은 화면에서도 스크롤 없이 다 보이게 줄인다.
-  const tight = useWindowDimensions().height < 800;
+  // 포스터의 높이를 남는 자리에 맞춘다. 어느 휴대폰에서도 스크롤도 빈 곳도 생기지 않는다.
+  const [ph, setPh] = useState(180);
+  const fit = useCallback((h: number) => { if (Math.abs(h) > 1) setPh((x) => Math.max(110, Math.min(380, x + h))); }, []);
   return (
-    <Screen id="today" top={top} small="오늘의 공짜" plain>
-      <View style={[s.field, { paddingTop: top + 10, marginTop: -(top + 12), paddingBottom: tight ? 12 : 18, backgroundColor: t.brand }]}>
-        <View style={[s.brandLine, tight && { marginBottom: 2 }]}>
+    <Screen id="today" top={top} small="오늘의 공짜" plain spare={fit}>
+      <View style={[s.field, { paddingTop: top + 10, marginTop: -(top + 12), backgroundColor: t.brand }]}>
+        <View style={s.brandLine}>
           <Logo />
           <Press onPress={() => (app.here ? open({ kind: 'filter', of: 'events' }) : locate())} label={place ? `지역 ${place}, 바꾸기` : '현위치 켜기'} style={[s.place, { backgroundColor: t.brandSoft }]}>
             <Icon name="pin" size={15} color={t.ink} /><T as="small" style={{ fontWeight: '700' }}>{[place || '현위치', sky].filter(Boolean).join(' ')}</T>
           </Press>
         </View>
         <T as="title" accessibilityRole="header" style={s.title}>{`오늘 갈 수 있는 공짜 ${todayAll}곳`}</T>
+      </View>
         <View style={s.sec}>
-          <View style={s.heads}>{([['events', '행사'], ['shows', '공연']] as const).map(([k, l]) => { const on = row === k; return <Press key={k} role="tab" selected={on} label={`무료 ${l}`} onPress={() => { tick(); setRow(k); }} style={[s.headTab, { backgroundColor: on ? t.ink : t.brandSoft }]}><T as="small" style={{ fontWeight: '700', color: on ? t.bg : t.ink }}>{`무료 ${l}`}</T></Press>; })}</View>
+          <View style={s.heads}>{([['events', '행사'], ['shows', '공연']] as const).map(([k, l]) => { const on = row === k; return <Press key={k} role="tab" selected={on} label={`무료 ${l}`} onPress={() => { tick(); setRow(k); }} style={[s.headTab, { backgroundColor: on ? t.ink : t.card }]}><T as="small" style={{ fontWeight: '700', color: on ? t.bg : t.ink }}>{`무료 ${l}`}</T></Press>; })}</View>
           <Press label={row === 'events' ? '무료 행사 모두 보기' : '무료 공연 모두 보기'} onPress={() => { if (row === 'events') return go('전체'); setDay(''); setWho('all'); app.setShowCat('전체'); app.setShowPrice('free'); goShows(); }} style={s.all}><T as="small" style={{ fontWeight: '600' }}>모두 보기</T><Icon name="next" size={16} color={t.ink} /></Press>
         </View>
-        {list.length ? <Rail key={row} gap={12}>{list.map((e) => <PosterCard key={e.id} e={e} w={140} h={tight ? 172 : 190} />)}</Rail> : <View style={{ height: tight ? 220 : 238 }}><Empty title={row === 'events' ? '오늘은 무료 행사가 없어요' : '예정된 무료 공연이 없어요'} text="모두 보기에서 다른 날을 골라 보세요." /></View>}
-      </View>
+        {list.length ? <Rail key={row} gap={12}>{list.map((e) => <PosterCard key={e.id} e={e} w={Math.round(Math.min(ph * 0.82, 230))} h={ph} />)}</Rail> : <View style={{ height: ph + 48 }}><Empty title={row === 'events' ? '오늘은 무료 행사가 없어요' : '예정된 무료 공연이 없어요'} text="모두 보기에서 다른 날을 골라 보세요." /></View>}
       {!!app.whereMsg && <Foot>{app.whereMsg}</Foot>}
       {offline && <Foot>연결이 끊겨 저장된 목록을 보여 드리고 있어요.</Foot>}
-      <View style={[s.tiles, tight && { marginTop: 10 }]}>
+      <View style={s.tiles}>
         <Tile art="kid" title="아이와" onPress={() => go('아이와')} />
         {season >= 3 ? <Tile art="party" title="연말연시" onPress={() => go('연말연시')} /> : <Tile art="party" title="축제" onPress={() => go('축제')} />}
         <Tile art="market" title="오늘 장날" onPress={goMarkets} />
@@ -312,8 +317,8 @@ const s = StyleSheet.create({
   find: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
   title: { paddingHorizontal: EDGE, marginTop: 4 },
   small: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth },
-  field: { paddingBottom: 18, borderBottomLeftRadius: 34, borderBottomRightRadius: 34 },
-  brandLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: EDGE, marginBottom: 10 },
+  field: { paddingBottom: 16, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
+  brandLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: EDGE, marginBottom: 2 },
   place: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 34, borderRadius: 17, paddingHorizontal: 12 },
   pad: { paddingHorizontal: EDGE, marginTop: 4 },
   heads: { flexDirection: 'row', gap: 6 },
@@ -321,7 +326,7 @@ const s = StyleSheet.create({
   lineCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 8, paddingLeft: 14, paddingRight: 12, marginTop: 4 },
   sec: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: EDGE, paddingRight: 12, marginTop: 10, marginBottom: 10 },
   all: { flexDirection: 'row', alignItems: 'center', height: 36, paddingHorizontal: 6 },
-  tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: EDGE, marginTop: 16 },
+  tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: EDGE, marginTop: 12 },
   tile: { borderRadius: 20, alignItems: 'center', paddingVertical: 9, paddingHorizontal: 6 },
   mini: { width: 118, height: 122, borderRadius: 16, padding: 12, justifyContent: 'space-between' },
   noSaved: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: EDGE, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
