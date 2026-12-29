@@ -2,7 +2,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, PanResponder, Platform, StyleSheet, useColorScheme, useWindowDimensions, View,
+  AccessibilityInfo, ActivityIndicator, Animated, Easing, PanResponder, Platform, StyleSheet, useColorScheme, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBack } from './src/back';
@@ -10,6 +10,7 @@ import { goalOf } from './src/goal';
 import { DARK, TOSS } from './src/host';
 import { tossEntry } from './src/toss';
 import { Icon } from './src/icon';
+import { Intro } from './src/intro';
 import { FindEvent, FindMarket } from './src/find';
 import { Detail, Filter, Standing, Wed } from './src/pages';
 import { Period } from './src/period';
@@ -72,7 +73,13 @@ function Root({ framed = false }: { framed?: boolean }) {
   );
 }
 
-function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: () => void }) {
+/** 앱 화면과 그 위의 시작 화면. 목록이 와도 시작 화면이 처음부터 다시 움직이지 않게 따로 둔다. */
+function Shell(p: { framed: boolean; stack: Page[]; pop: () => void }) {
+  const { feed, failed } = useApp();
+  return <View style={s.fill}><Home {...p} /><Intro done={!!feed || failed} onShown={() => { if (native) SplashScreen.hideAsync().catch(() => {}); }} /></View>;
+}
+
+function Home({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: () => void }) {
   const t = useTheme();
   const { feed, failed, load, now, goTop, welcomed, open } = useApp();
   const inset = useSafeAreaInsets();
@@ -116,7 +123,6 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
             <Big text="다시 불러오기" onPress={load} />
           </View>
         ) : <ActivityIndicator color={t.sub} />}
-        <Splash done={failed} />
       </View>
     );
   }
@@ -152,7 +158,6 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
         </View>
       )}
       {framed && <View style={[s.homeBar, { backgroundColor: t.ink }]} pointerEvents="none" />}
-      <Splash done />
     </View>
   );
 }
@@ -209,27 +214,6 @@ function Pushed({ page, top, w, still, under, front, pop }: {
         {link ? <Press label="공유하기" onPress={() => share(link, say)} style={s.back}><Icon name="share" size={24} color={t.ink} /></Press> : <View style={s.back} />}
       </View>
       {page.kind === 'standing' ? <Standing /> : page.kind === 'saved' ? <SavedList /> : page.kind === 'wed' ? <Wed /> : page.kind === 'find' ? (page.of === 'events' ? <FindEvent /> : <FindMarket />) : page.kind === 'poster' ? <PosterView id={page.id} /> : page.kind === 'period' ? <Period of={page.of} at={page.at} close={back} /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
-    </Animated.View>
-  );
-}
-
-/** 시작 화면: 목록이 준비되면 아이콘이 커지며 사라진다. */
-function Splash({ done }: { done: boolean }) {
-  const v = useRef(new Animated.Value(0)).current;
-  const [gone, setGone] = useState(false);
-  useEffect(() => {
-    if (!done) return;
-    if (native) SplashScreen.hideAsync().catch(() => {});
-    const a = Animated.timing(v, { toValue: 1, delay: 450, duration: 320, easing: Easing.in(Easing.cubic), useNativeDriver: native });
-    a.start(() => setGone(true));
-    return () => a.stop();
-  }, [done, v]);
-  if (gone) return null;
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.center, { backgroundColor: '#FFFFFF', opacity: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}>
-      <Animated.View style={{ transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }] }}>
-        <Image source={require('./assets/splash-icon.png')} style={{ width: 180, height: 180 }} accessibilityLabel="오늘의 공짜" />
-      </Animated.View>
     </Animated.View>
   );
 }
