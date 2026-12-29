@@ -3,10 +3,10 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { type } from './theme';
 import { T } from './ui';
 
-export const BARS = [[20.35, '#FFB938'], [36.85, '#FF8FA3'], [53.35, '#5CC8A8'], [69.85, '#6AA9FF']] as const;
-export const RIBBON = '#FF9F45';
+export const BARS = [[20.35, '#FFBE55'], [36.85, '#FFBE55'], [53.35, '#FFBE55'], [69.85, '#FFBE55']] as const;
+export const RIBBON = '#6B4423';
 export const BOW = 'M50 42C46 25 29 20 27 30s10 12 23 12zM50 42c4-17 21-22 23-12s-10 12-23 12z';
-/** 색 막대 네 개로 만든 선물 상자. 앱 아이콘(assets/art-src/logo.svg)과 같은 모양이다. field는 살구색 바탕 위에 놓일 때로, 흰 칸을 깐다. */
+/** 살구색 막대 네 개와 갈색 리본으로 만든 선물 상자. 앱 아이콘(assets/art-src/logo.svg)과 같은 모양이다. field는 살구색 바탕 위에 놓일 때로, 흰 칸을 깐다. */
 export function Mark({ size, field }: { size: number; field?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox={field ? '6 8.500 88 88' : '18 21 64 64'} aria-hidden>

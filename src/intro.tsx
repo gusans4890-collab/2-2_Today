@@ -31,7 +31,7 @@ function Pop({ kind, delay, still, x = 0, y = 0, style, children }: { kind: Kind
 const K = 2.3; // 로고 그림(64칸)을 화면에 놓는 배율
 const SHOW = 1750; // 다 나온 뒤 이름을 읽을 틈까지
 const DOTS = [[-92, -46], [-64, -92], [-14, -108], [40, -100], [84, -62], [104, -10], [-108, 6]] as const;
-/** 시작 화면. 색 막대가 하나씩 튀어 오르고 리본이 묶이면 이름이 한 글자씩 나온다. 누르면 바로 넘어간다. */
+/** 시작 화면. 막대가 하나씩 튀어 오르고 리본이 묶이면 이름이 한 글자씩 나온다. 누르면 바로 넘어간다. */
 export function Intro({ done, onShown }: { /** 목록이 준비됐다 */ done: boolean; onShown?: () => void }) {
   const [still] = useState(calm);
   const [ended, setEnded] = useState(false);
