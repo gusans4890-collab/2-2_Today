@@ -244,13 +244,13 @@ export function Markets({ top }: { top: number }) {
   const t = useTheme();
   const { feed, now, day, until } = app;
   const on = useCallback((d: string, to = d) => marketsIn(feed!.markets, d, to), [feed]);
-  const count = useCallback((d: string) => on(d).length, [on]);
+  const count = useCallback((d: string) => sorted(on(d), app).length, [on, app.here, app.region, app.gu, app.sort]);
   const list = useMemo(() => sorted(on(day, until || day), app), [on, day, until, app.here, app.region, app.gu, app.sort]);
   const asOf = feed!.markets[0]?.asOf;
   const locate = useHere('markets');
   return (
     <Screen id="markets" watch={[day, until, app.sort, whereText(app)].join()} top={top} title="장날" action={<Press label="시장 검색" onPress={() => app.open({ kind: 'find', of: 'markets' })} style={s.find}><Icon name="search" size={25} color={t.ink} /></Press>} list={list}
-      row={(m) => <MarketRow m={m} />}
+      row={(m) => <MarketRow m={m} from={day} />}
       empty={<Empty title="이날은 서는 장이 없어요" text="다른 날을 골라 보세요." />}
       foot={<Foot>{`명절이나 날씨에 따라 장이 쉴 수 있어요. ${asOf ? shortDate(asOf) + ' 기준, ' : ''}출처: 전국전통시장표준데이터(소상공인시장진흥공단).`}</Foot>}>
       <View style={s.gap10} />

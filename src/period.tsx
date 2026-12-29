@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { dayName, daysIn, monthAfter, OFF, weekdayOf } from './calendar';
 import { plusDays } from './market';
 import { marketsIn, pickEvents } from './screens';
-import { useApp } from './state';
+import { sorted, useApp } from './state';
 import { EDGE, useTheme } from './theme';
 import { Big, Press, T, tick } from './ui';
 import { shortDate } from './when';
@@ -31,7 +31,7 @@ export function Period({ of, at, close }: { of: 'events' | 'shows' | 'markets'; 
   }, [today, last]);
   const n = useMemo(() => {
     const b = to || from;
-    return of === 'markets' ? marketsIn(app.feed!.markets, from, b).length : pickEvents({ ...app, day: from, until: b > from ? b : '' }, { shows: of === 'shows' }).length;
+    return of === 'markets' ? sorted(marketsIn(app.feed!.markets, from, b), app).length : pickEvents({ ...app, day: from, until: b > from ? b : '' }, { shows: of === 'shows' }).length;
   }, [from, to, of]);
   const apply = () => { app.setDay(from); app.setUntil(to > from ? to : ''); close(); };
   const unit = of === 'markets' ? '시장' : of === 'shows' ? '공연' : '행사';

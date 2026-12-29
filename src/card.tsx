@@ -21,6 +21,7 @@ export function Poster({ e, w, h, round = 14, big }: { e: FreeEvent; w: number; 
   const ok = !!uri && bad !== uri;
   return (
     <View style={{ width: w, height: h, borderRadius: round, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: ok ? t.card : t.tint }}>
+      {ok && big && !!e.thumb && e.thumb !== e.img && <View style={StyleSheet.absoluteFill}><Photo uri={beside(e.thumb)} w={w} h={h} whole={e.whole} onBad={() => {}} /></View>}
       {ok ? <Photo uri={uri} w={w} h={h} whole={e.whole} onBad={() => (first && !big && e.thumb && e.thumb !== e.img ? setFirst(false) : setBad(uri))} /> : <Art name={eventArt(e)} size={Math.min(w, h) * 0.56} />}
       {ok && e.venue && <View style={s.venue}><T as="tiny" style={{ color: '#FFFFFF', fontWeight: '600' }}>장소 사진</T></View>}
     </View>
@@ -52,9 +53,9 @@ export const Cost = ({ e }: { e: FreeEvent }) => {
 const Line = ({ icon, text }: { icon: IconName; text: string }) => { const t = useTheme(); return <View style={s.line}><Icon name={icon} size={14} color={t.mute} /><Sub numberOfLines={1} style={s.fill}>{text}</Sub></View>; };
 
 /** 구인 앱의 공고처럼 한눈에 읽히는 행사 카드. 왼쪽은 포스터, 오른쪽은 마감, 제목, 장소, 날짜, 꼬리표. */
-export function EventCard({ e }: { e: FreeEvent }) {
-  const { now, open } = useApp();
-  return <EventBody e={e} km={useKm(e)} left={eventLeft(e, now)} open={open} />;
+export function EventCard({ e, later }: { e: FreeEvent; later?: boolean }) {
+  const { now, open, day, until } = useApp();
+  return <EventBody e={e} km={useKm(e)} left={eventLeft(e, now, later ?? (!!until || day !== now.today))} open={open} />;
 }
 // 찜이나 시계처럼 이 카드와 상관없는 것이 바뀔 때는 다시 그리지 않는다.
 const EventBody = memo(function EventBody({ e, km, left, open }: { e: FreeEvent; km: string; left: string; open: (p: Page) => void }) {
