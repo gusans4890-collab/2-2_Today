@@ -215,7 +215,11 @@ assert.equal(naverMap({ name: '가', query: 'a/b?' }).web, 'https://map.naver.co
   assert(!twins(e('2026 서울라이트 광화문', '2026-12-11', '2027-01-10'), e('서울라이트 DDP 겨울', '2026-12-17', '2026-12-31', 37.567, 127.09)));
 }
 {
-  const { wrong } = await import('./publish.mjs');
+  const { wrong, keepSky } = await import('./publish.mjs');
+  const area = (sky) => ({ sido: '서울', name: '중구', ...(sky ? { sky } : {}) });
+  assert.deepEqual(keepSky({ areas: [area()] }, { areas: [area({ a: 'S' })] }).areas[0].sky, { a: 'S' });
+  assert.deepEqual(keepSky({ areas: [area({ b: 'R' })] }, { areas: [area({ a: 'S' })] }).areas[0].sky, { b: 'R' });
+  assert.equal(keepSky({ areas: [area()] }, null).areas[0].sky, undefined);
   const feed = (n, more = {}) => ({ events: Array.from({ length: n }, (_, i) => ({ id: `seoul-${i}` })), festivals: [], markets: Array(300).fill({}), ...more });
   assert.equal(wrong(feed(200), null), '');
   assert.equal(wrong(feed(200), feed(300), 'ab+c/d=='), '');

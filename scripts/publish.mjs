@@ -16,10 +16,18 @@ export function wrong(feed, last, key = '') {
   return '';
 }
 
+/** 이번에 날씨를 못 받았으면 지난번 예보를 이어 쓴다. 예보는 사흘 치라 몇 시간 지난 것도 맞는다. */
+export function keepSky(feed, last) {
+  if (feed.areas.some((a) => a.sky)) return feed;
+  const old = new Map((last?.areas ?? []).map((a) => [`${a.sido} ${a.name}`, a.sky]));
+  return { ...feed, areas: feed.areas.map((a) => { const sky = old.get(`${a.sido} ${a.name}`); return sky ? { ...a, sky } : a; }) };
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.resolve(process.argv[2] ?? 'out');
-  const feed = JSON.parse(await readFile(path.join(root, 'public/feed.json'), 'utf8'));
+  let feed = JSON.parse(await readFile(path.join(root, 'public/feed.json'), 'utf8'));
   const last = await fetch(process.env.LAST ?? '').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  feed = keepSky(feed, last);
   const why = wrong(feed, last, process.env.DATA_GO_KR_KEY);
   if (why) { console.error('[올리지 않음]', why); process.exit(1); }
   await mkdir(path.join(out, 'thumb'), { recursive: true });
