@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { memo, useRef } from 'react';
 import { Animated, Linking, StyleSheet, View } from 'react-native';
 import { Icon } from './icon';
 import * as WebBrowser from 'expo-web-browser';
@@ -67,11 +67,11 @@ export function marketNext(m: Market, now: Now) {
   const d = nextMarketDays(m.days, now.today, 1)[0];
   return d ? `${shortDate(d)} 장날` : '';
 }
-export function MarketRow({ m }: { m: Market }) {
+export const MarketRow = memo(function MarketRow({ m }: { m: Market }) {
   const { now, open } = useApp();
   const km = useKm(m);
   return <Row tile={m.days.slice(0, 2).join('·')} title={m.name} strong={marketNext(m, now)} sub={[km, m.sido, m.city].filter(Boolean).join(' ')} onPress={() => open({ kind: 'market', id: m.id })} inset={20} side={<Heart id={m.id} name={m.name} />} />;
-}
+});
 
 export const WHO: [string, string, ArtName][] = [['all', '전체', 'all'], ['kid', '아이와', 'kid'], ['family', '가족', 'family'], ['couple', '커플', 'couple'], ['parents', '부모님', 'parents']];
 const s = StyleSheet.create({

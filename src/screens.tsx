@@ -152,7 +152,7 @@ type Look = { cat?: string; price?: Price; shows?: boolean };
 export function pickEvents(app: Store, { shows = false, cat = shows ? app.showCat : app.cat, price = shows ? app.showPrice : app.price }: Look = {}): FreeEvent[] {
   const { feed, now, day, who } = app, all = [...feed!.events, ...feed!.festivals];
   if (cat === '연말연시') return sorted(all.filter((e) => e.ends >= now.today && e.starts <= '2027-01-01' && isSeason(e)).sort((a, b) => +b.id.startsWith('pick-') - +a.id.startsWith('pick-') || a.starts.localeCompare(b.starts)), app, 'end');
-  return sorted(all.filter((e) => isShow(e) === shows && onDay(e, day) && (shows || who === 'all' || e.withs?.includes(who)) && (cat === '전체' || kindOf(e) === cat) && (price === 'all' || (price === 'free' ? e.free : !e.free))), app);
+  return sorted(all.filter((e) => (isShow(e) === shows || (!shows && who === 'kid')) && onDay(e, day) && (shows || who === 'all' || e.withs?.includes(who)) && (cat === '전체' || kindOf(e) === cat) && (price === 'all' || (price === 'free' ? e.free : !e.free))), app);
 }
 const onDay = (e: FreeEvent, d: string) => eventToday(e, { today: d, minutes: 0, weekday: weekdayOf(d) });
 export const whereText = (a: Store) => (a.here && a.sort === 'near' ? '현위치에서' : [a.region || '전국', a.gu].filter(Boolean).join(' '));
@@ -212,7 +212,7 @@ export function Events({ top, shows = false }: { top: number; shows?: boolean })
         {!shows && <View style={[s.split, { backgroundColor: t.line }]} />}
         {!shows && WHO.slice(1).map(([k, l, art]) => {
           const on = who === k;
-          return <Press key={k} role="switch" checked={on} label={l} onPress={() => { tick(); app.setWho(on ? 'all' : k); }} style={[s.whoChip, { backgroundColor: on ? t.tint : t.card, borderColor: on ? t.accent : 'transparent' }]}><Art name={art} size={22} /><T as="small" style={{ color: on ? t.hot : t.ink, fontWeight: '600' }}>{l}</T></Press>;
+          return <Press key={k} role="switch" checked={on} label={l} onPress={() => { tick(); app.setWho(on ? 'all' : k); setPrice(!on && k === 'kid' ? 'all' : 'free'); }} style={[s.whoChip, { backgroundColor: on ? t.tint : t.card, borderColor: on ? t.accent : 'transparent' }]}><Art name={art} size={22} /><T as="small" style={{ color: on ? t.hot : t.ink, fontWeight: '600' }}>{l}</T></Press>;
         })}
       </Rail>}
       <Bar of="events" text={special ? `다가오는 행사 ${shown.length}개` : `${word}, ${whereText(app)} ${shown.length}개`} />

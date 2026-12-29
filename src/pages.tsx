@@ -24,7 +24,7 @@ export function Standing() {
       {!!list.length && <><Head text="회원이면 받아요" />{list.map((b) => <BrandRow key={b.id} b={b} />)}</>}
       <Head text="요일마다 무료로 들어가요" />
       {feed!.weekly.map((w) => (
-        <Row key={w.id} art="museum" title={`${w.brand} ${w.title}`} strong={w.weekday === now.weekday ? '오늘' : `${WEEK[w.weekday]}요일`} sub={w.time.replace('~', '부터 ') + '까지'} onPress={() => openLink(w.link)} inset={20} right={<Next />} />
+        <Row key={w.id} art="museum" title={`${w.brand} ${w.title}`} strong={w.weekday === now.weekday ? '오늘' : `${WEEK[w.weekday]}요일`} sub={w.time ? w.time.replace('~', '부터 ') + '까지' : w.note} onPress={() => openLink(w.link)} inset={20} right={<Next />} />
       ))}
       <Foot>휴관일이나 특별 전시에는 달라질 수 있으니 가기 전에 확인해 주세요.</Foot>
     </ScrollView>
@@ -43,7 +43,7 @@ export function Wed() {
       <T as="title" style={s.wedTitle}>{`${shortDate(date)} 수요일`}</T>
       <Sub style={s.wedSub}>매주 수요일은 문화가 있는 날이에요. 혜택은 곳마다 달라요.</Sub>
       {movie && <Row art="ticket" title="영화 1만 원" strong="오후 5시부터 9시 사이에 시작하는 영화" sub="" more="CGV, 롯데시네마, 메가박스. 청소년 8천 원" inset={20} />}
-      {free.map((w) => <Row key={w.id} art="museum" title={`${w.brand} ${w.title}`} strong={w.time.replace('~', '부터 ') + '까지'} sub="" more={w.note} onPress={() => openLink(w.link)} inset={20} right={<Next />} />)}
+      {free.map((w) => <Row key={w.id} art="museum" title={`${w.brand} ${w.title}`} strong={w.time ? w.time.replace('~', '부터 ') + '까지' : '매주 수요일'} sub="" more={w.note} onPress={() => openLink(w.link)} inset={20} right={<Next />} />)}
       {!!special.length && <><Head text="이날 특별 행사" />{special.map((e) => <EventCard key={e.id} e={e} />)}</>}
       {!!shows.length && <><Head text="이날 볼 수 있는 공연" />{shows.slice(0, 12).map((e) => <EventCard key={e.id} e={e} />)}</>}
       <Foot>영화 할인은 매달 둘째와 마지막 수요일에만 하고 특별관은 빠질 수 있어요. 극장과 시설 사정에 따라 달라질 수 있어요.</Foot>
