@@ -1,14 +1,16 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { type ReactNode } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Icon } from './icon';
 import { brandArt, type ArtName } from './art';
 import { marketOn, nextMarketDays } from './market';
+import type { FreeEvent } from './feed';
 import { hasPlace, mapQuery } from './naver';
 import { BrandRow, brandLeft, eventLeft, marketNext, openLink, openMap, sourceOf } from './rows';
-import { pickEvents, WHEN } from './screens';
+import { pickEvents } from './screens';
+import { Poster } from './card';
 import { REGIONS, sorted, useApp } from './state';
 import { EDGE, useTheme } from './theme';
-import { Art, Big, bump, Card, Choices, Foot, Head, isUrgent, Next, Press, Row, Segment, Sub, T, tick, Toggle } from './ui';
+import { Art, Big, bump, Card, Choices, Foot, Head, isUrgent, Next, Press, Row, Sub, T, tick, Toggle } from './ui';
 import { brandState, canGet, distanceKm, isStanding, kmLabel, NEED, shortDate, type Now } from './when';
 
 const WEEK = '일월화수목금토';
@@ -39,8 +41,7 @@ export function Filter({ of, close }: { of: 'events' | 'markets'; close: () => v
   return (
     <View style={s.fill}>
       <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-        {of === 'events' && <><Head text="언제 갈까요?" /><Segment items={WHEN} value={app.when} onChange={app.setWhen} /></>}
-        <Head text="어디로 갈까요?" />
+        <Head tight text="어디로 갈까요?" />
         <Card>
           <Press role="switch" checked={!!here} label="현위치에서 가까운 순" scale={0.99} onPress={() => { tick(); here ? app.leave() : app.locate(); }} style={s.option}>
             <View style={s.fill}><T as="row">현위치에서 가까운 순</T><Sub>{app.whereMsg || '위치는 휴대폰 밖으로 나가지 않아요'}</Sub></View><Toggle on={!!here} />
@@ -57,8 +58,8 @@ export function Filter({ of, close }: { of: 'events' | 'markets'; close: () => v
 
 type Fact = [string, string, (() => void)?, string?];
 /** 상세 화면의 공통 틀. 값이 없는 줄은 나오지 않는다. */
-function Page({ id, art, over, title, strong, text, facts, main, map, foot, extra }: {
-  id: string; art?: ArtName; over: string; title: string; strong: string; text?: string; facts: Fact[]; main?: [string, () => void]; map?: () => void; foot?: string; extra?: ReactNode;
+function Page({ poster, id, art, over, title, strong, text, facts, main, map, foot, extra }: {
+  poster?: FreeEvent; id: string; art?: ArtName; over: string; title: string; strong: string; text?: string; facts: Fact[]; main?: [string, () => void]; map?: () => void; foot?: string; extra?: ReactNode;
 }) {
   const t = useTheme();
   const { saved, save } = useApp();
@@ -67,10 +68,14 @@ function Page({ id, art, over, title, strong, text, facts, main, map, foot, extr
     <View style={s.fill}>
       <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
         <View style={s.hero}>
-          {art && <Art name={art} size={112} />}
-          <Sub style={{ marginTop: 16 }}>{over}</Sub>
-          <T as="title" style={{ marginTop: 2 }} accessibilityRole="header">{title}</T>
-          <T as="row" style={{ color: isUrgent(strong) ? t.hot : t.sub, marginTop: 8 }}>{strong}</T>
+          <View style={s.lead}>
+            <View style={s.fill}>
+              <Sub>{over}</Sub>
+              <T as="head" style={{ marginTop: 4 }} accessibilityRole="header">{title}</T>
+              <T as="row" style={{ color: isUrgent(strong) ? t.hot : t.sub, marginTop: 8 }}>{strong}</T>
+            </View>
+            {poster ? <Poster e={poster} w={120} h={160} round={18} /> : art && <Art name={art} size={104} />}
+          </View>
           {!!text && <T style={{ marginTop: 16 }}>{text}</T>}
         </View>
         <Card>
@@ -89,10 +94,10 @@ function Page({ id, art, over, title, strong, text, facts, main, map, foot, extr
       </ScrollView>
       <View style={[s.actions, { backgroundColor: t.bg }]}>
         <Press label={on ? '찜 해제' : '찜하기'} selected={on} onPress={() => { bump(); save(id); }} style={[s.square, { backgroundColor: t.card }]}>
-          <Ionicons name={on ? 'heart' : 'heart-outline'} size={24} color={on ? t.accent : t.ink} />
+          <Icon name={on ? 'heart' : 'heartLine'} size={24} color={on ? t.accent : t.ink} />
         </Press>
         {extra}
-        {!!map && <View style={s.fill}><Big text="네이버 지도" icon={main ? undefined : 'map-outline'} soft={!!main} onPress={map} /></View>}
+        {!!map && <View style={s.fill}><Big text="네이버 지도" icon={main ? undefined : 'pin'} soft={!!main} onPress={map} /></View>}
         {!!main && <View style={{ flex: map ? 1.35 : 1 }}><Big text={main[0]} onPress={main[1]} /></View>}
       </View>
     </View>
@@ -117,7 +122,7 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
       ['지역', b.area], ['확인한 날', shortDate(b.checked)],
     ]} main={['공식 페이지로 가기', () => openLink(b.link)]} extra={
       <Press label={done ? '받음 취소' : '받았어요'} selected={done} onPress={() => { bump(); toggleGot(id); say(done ? '받음을 취소했어요' : '받은 혜택으로 옮겼어요', () => { toggleGot(id); say('되돌렸어요'); }); }} style={[s.square, { backgroundColor: done ? t.tint : t.card }]}>
-        <Ionicons name={done ? 'checkmark-circle' : 'checkmark-circle-outline'} size={25} color={done ? t.hot : t.ink} />
+        <Icon name={done ? 'done' : 'doneLine'} size={25} color={done ? t.hot : t.ink} />
       </Press>
     } />;
   }
@@ -138,15 +143,16 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
   const paid = !e.fee; // 축제 자료에는 요금이 없다.
   const map = () => openMap({ name: e.spot || e.place, query: mapQuery(e), lat: e.lat, lon: e.lon });
   const real = hasPlace(e);
-  return <Page id={id} over={[e.kind, `${e.sido} ${e.gu}`].join(', ')} title={e.name} strong={eventLeft(e, now)} text={e.about} facts={[
+  return <Page poster={e} id={id} over={[e.kind, `${e.sido} ${e.gu}`].join(', ')} title={e.name} strong={eventLeft(e, now)} text={e.about} facts={[
     [e.sure === false ? '등록된 날짜' : '날짜', e.starts === e.ends ? day(e.starts) : `${shortDate(e.starts)}부터 ${shortDate(e.ends)}까지`],
     ['시간', e.time], ['쉬는 날', closedText(e.closed, now)],
     ['장소', e.place, real ? map : undefined, real ? '네이버 지도에서 보기' : undefined],
     ['주소', e.addr, real && e.addr ? map : undefined], ['거리', away(e)],
     ['대상', e.who], ['요금', paid ? '자료에 없어요. 가기 전에 확인해 주세요' : e.fee],
-    ['주최', e.host], ['출처', `${sourceOf(e)}, ${shortDate(e.asOf || e.added)} 등록${e.checked ? `. ${shortDate(e.checked)}에 날짜를 다시 확인했어요` : ''}`], ['문의', e.phone, e.phone ? () => Linking.openURL(`tel:${e.phone}`) : undefined],
+    ['주최', e.host], ['출처', `${sourceOf(e)}, ${shortDate(e.asOf || e.added)} 등록${e.checked && !e.id.startsWith('pick-') ? `. ${shortDate(e.checked)}에 날짜를 다시 확인했어요` : ''}`], ['문의', e.phone, e.phone ? () => Linking.openURL(`tel:${e.phone}`) : undefined],
+    ['확인한 날', e.id.startsWith('pick-') ? shortDate(e.checked ?? '') : ''],
     ['전체 이름', e.title !== e.name ? e.title : ''],
-  ]} main={e.link ? ['공식 페이지 확인', () => openLink(e.link)] : undefined} map={real ? map : undefined}
+  ]} main={e.link ? [e.id.startsWith('pick-') && /newsis|mtn\.co|ajunews/.test(e.link) ? '안내 기사 보기' : '공식 페이지 확인', () => openLink(e.link)] : undefined} map={real ? map : undefined}
     foot={`${e.sure === false ? '오래전에 등록된 계획이라 날짜가 바뀌었거나 취소됐을 수 있어요. 가기 전에 꼭 확인해 주세요. ' : ''}예약이 필요할 수 있으니 공식 안내를 확인해 주세요.`} />;
 }
 const Gone = () => <View style={s.gone}><T as="row">이미 끝났어요</T></View>;
@@ -155,8 +161,9 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   body: { paddingBottom: 40 },
   gap: { height: 12 },
-  hero: { paddingHorizontal: EDGE, paddingTop: 8, paddingBottom: 28 },
-  fact: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
+  hero: { paddingHorizontal: EDGE, paddingTop: 4, paddingBottom: 18 },
+  lead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  fact: { flexDirection: 'row', gap: 12, paddingHorizontal: 20, paddingVertical: 8 },
   key: { width: 64, lineHeight: 24 },
   arrow: { height: 24, justifyContent: 'center' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12 },

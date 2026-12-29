@@ -1,6 +1,6 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { Icon } from './icon';
 import { SORTS, useHere } from './screens';
 import { useApp } from './state';
 import { useTheme } from './theme';
@@ -47,7 +47,7 @@ export function Sheet({ bottom }: { bottom: number }) {
         {SORTS.filter(([k]) => sheet === 'events' || k !== 'new').map(([k, label, why]) => (
           <Press key={k} role="radio" checked={on(k)} label={label} scale={0.98} onPress={() => pick(k)} style={s.item}>
             <View style={s.fill}><T as="row" style={{ color: on(k) ? t.hot : t.ink }}>{sheet === 'markets' && k === 'end' ? '기본순' : label}</T><Sub>{sheet === 'markets' && k === 'end' ? '자료에 적힌 차례대로' : why}</Sub></View>
-            {on(k) && <Ionicons name="checkmark" size={24} color={t.hot} />}
+            {on(k) && <Icon name="check" size={24} color={t.hot} />}
           </Press>
         ))}
       </Animated.View>

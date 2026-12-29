@@ -1,0 +1,87 @@
+import { memo, useMemo, useRef } from 'react';
+import { PanResponder, StyleSheet, View } from 'react-native';
+import holidays from '../data/holidays.json';
+import { Icon } from './icon';
+import { plusDays } from './market';
+import { useApp } from './state';
+import { EDGE, useTheme } from './theme';
+import { Press, T, tick } from './ui';
+import { shortDate } from './when';
+
+// 아침사주 앱의 달력에서 가져온 모양이다. 쉬는 날(data/holidays.json)도 그 앱의 셈으로 만들었다.
+const WEEK = '일월화수목금토';
+const OFF: Record<string, string> = holidays;
+export const weekdayOf = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
+export const dayName = (d: string) => `${shortDate(d)} ${WEEK[weekdayOf(d)]}요일`;
+const monthAfter = (m: string, k: number) => { const n = +m.slice(0, 4) * 12 + +m.slice(5) - 1 + k; return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`; };
+/** 한 달을 일요일부터 이레씩. 달 밖은 빈칸이다. */
+export function weeksOf(month: string): (string | null)[][] {
+  const first = `${month}-01`;
+  const days = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate();
+  const cells: (string | null)[] = [...Array(weekdayOf(first)).fill(null), ...Array.from({ length: days }, (_, i) => plusDays(first, i))];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+}
+
+const Day = memo(function Day({ d, on, now, off, count, pick }: { d: string; on: boolean; now: boolean; off: boolean; count: number; pick: (d: string) => void }) {
+  const t = useTheme();
+  const name = OFF[d], w = weekdayOf(d);
+  const color = off ? t.mute : on ? t.bg : name || w === 0 ? (t.dark ? '#FF9C8F' : '#C2362B') : w === 6 ? (t.dark ? '#8FBAFF' : '#2A5FB4') : t.ink;
+  return (
+    <Press role="radio" checked={on} disabled={off} scale={0.9} label={`${dayName(d)}${now ? ' 오늘' : ''}${name ? ` ${name}` : ''}${off ? '' : ` ${count}개`}`} onPress={() => { tick(); pick(d); }} style={s.day}>
+      <View style={[s.dot, on && { backgroundColor: t.ink }, now && !on && { borderWidth: 2, borderColor: t.ink }]}><T as="row" maxFontSizeMultiplier={1.1} style={{ color, lineHeight: 22 }}>{`${+d.slice(8)}`}</T></View>
+      <T as="tiny" numberOfLines={1} maxFontSizeMultiplier={1} style={{ color: name && !off ? color === t.bg ? t.ink : color : t.sub }}>{off ? ' ' : name ? name.replace(' 연휴', '').replace('새해 첫날', '새해').slice(0, 5) : now ? '오늘' : count ? `${count}` : ' '}</T>
+    </Press>
+  );
+});
+
+/** 날짜 고르기. 접으면 한 주, 펴면 한 달이고, 다 지난 주는 자리를 차지하지 않게 뺀다. */
+export function Calendar({ value, onChange, last, count }: { value: string; onChange: (d: string) => void; /** 고를 수 있는 마지막 날 */ last: string; count: (d: string) => number }) {
+  const t = useTheme();
+  const { now, wide, setWide } = useApp();
+  const today = now.today, month = value.slice(0, 7);
+  const week = Array.from({ length: 7 }, (_, i) => plusDays(value, i - weekdayOf(value)));
+  const rows = wide ? weeksOf(month).filter((r) => r.some((d) => !!d && d >= today)) : [week];
+  const counts = useMemo(() => Object.fromEntries(rows.flat().filter((d): d is string => !!d && d >= today && d <= last).map((d) => [d, count(d)])), [wide, wide ? month : week[0], today, last, count]);
+  const clamp = (d: string) => (d < today ? today : d > last ? last : d);
+  const step = (k: number) => { tick(); onChange(clamp(wide ? `${monthAfter(month, k)}-01` : plusDays(week[0], k * 7))); };
+  const atStart = wide ? month <= today.slice(0, 7) : week[0] <= today;
+  const atEnd = wide ? month >= last.slice(0, 7) : week[6] >= last;
+  const latest = useRef({ step, atStart, atEnd });
+  latest.current = { step, atStart, atEnd };
+  const pan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderRelease: (_, g) => { const l = latest.current; if (g.dx < -40 && !l.atEnd) l.step(1); else if (g.dx > 40 && !l.atStart) l.step(-1); },
+  })).current;
+  const arrow = (back: boolean, off: boolean) => <Press label={back ? '이전' : '다음'} disabled={off} onPress={() => step(back ? -1 : 1)} style={[s.arrow, off && { opacity: 0.25 }]}><Icon name={back ? 'back' : 'next'} size={18} color={t.ink} /></Press>;
+  return (
+    <View style={[s.box, { backgroundColor: t.card }]}>
+      <View style={s.head}>
+        {arrow(true, atStart)}
+        <Press label={`${+month.slice(0, 4)}년 ${+month.slice(5)}월, ${wide ? '한 주만 보기' : '한 달 보기'}`} onPress={() => { tick(); setWide(!wide); }} style={[s.pill, { backgroundColor: t.raised }]}>
+          <T as="row" style={{ fontWeight: '700' }}>{`${+month.slice(0, 4)}년 ${+month.slice(5)}월`}</T>
+          <View style={{ transform: [{ rotate: wide ? '-90deg' : '90deg' }] }}><Icon name="next" size={14} color={t.ink} /></View>
+        </Press>
+        {arrow(false, atEnd)}
+        {value !== today && <View style={s.todayAt}><Press label="오늘로 가기" onPress={() => { tick(); onChange(today); }} style={[s.today, { backgroundColor: t.ink }]}><T as="small" style={{ color: t.bg, fontWeight: '700' }}>오늘로</T></Press></View>}
+      </View>
+      <View style={s.row}>{[...WEEK].map((w, i) => <T key={w} as="tiny" style={[s.week, { fontSize: 13, lineHeight: 18, color: i === 0 ? (t.dark ? '#FF9C8F' : '#C2362B') : i === 6 ? (t.dark ? '#8FBAFF' : '#2A5FB4') : t.sub }]}>{w}</T>)}</View>
+      <View {...pan.panHandlers}>
+        {rows.map((r, i) => <View key={i} style={s.row}>{r.map((d, k) => <View key={d ?? `x${k}`} style={s.cell}>{!!d && <Day d={d} on={d === value} now={d === today} off={d < today || d > last} count={counts[d] ?? 0} pick={onChange} />}</View>)}</View>)}
+      </View>
+    </View>
+  );
+}
+const s = StyleSheet.create({
+  box: { marginHorizontal: EDGE, borderRadius: 24, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 6 },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  arrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, borderRadius: 18, paddingHorizontal: 14 },
+  todayAt: { position: 'absolute', right: 6, top: 6 },
+  today: { height: 28, borderRadius: 14, paddingHorizontal: 11, justifyContent: 'center' },
+  row: { flexDirection: 'row' },
+  week: { flex: 1, textAlign: 'center' },
+  cell: { flex: 1 },
+  day: { alignItems: 'center', height: 52, paddingTop: 2 },
+  dot: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+});

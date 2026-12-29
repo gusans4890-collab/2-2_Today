@@ -99,6 +99,8 @@ export function shortPlace(place, title) {
   return bad ? place : p;
 }
 
+/** 아이폰은 https 사진만 연다. */
+export const photo = (v) => httpUrl(v).replace(/^http:/, 'https:');
 export function toEvent(r) {
   const link = httpUrl(r.HMPG_ADDR) || httpUrl(r.ORG_LINK);
   const e = {
@@ -124,6 +126,7 @@ export function toEvent(r) {
     // 개인 휴대전화로 보이는 번호는 싣지 않는다.
     phone: clean(r.INQUIRY).match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '',
     about: [clean(r.PROGRAM), clean(r.ETC_DESC)].filter((x) => x.length > 5).join(' ').slice(0, 300),
+    img: photo(r.MAIN_IMG),
     ...point(r),
   };
   return { ...e, withs: whoWith(e, clean(r.THEMECODE)) };
@@ -162,10 +165,13 @@ export async function collect({ quick = false } = {}) {
   const key = await readKey();
   const wide = key ? await culture(key, path.join(root, 'data/culture-cache.json'), today, limit, quick ? { most: 0 } : {}).catch((e) => { console.error('[전국 행사]', e.message); return []; }) : [];
   const live = (e) => e.ends >= today && e.starts <= addDays(today, 45);
+  // 공공자료에 없는 큰 행사는 주최 측 발표나 보도로 확인한 것만 data/picks.json에 적는다.
+  const picks = JSON.parse(await readFile(path.join(root, 'data/picks.json'), 'utf8')).map((e) => ({ closed: [], holidayOff: false, who: '', added: e.checked, ...e }));
   const same = new Set();
-  const events = [...seen.values(), ...wide, ...open.shows].filter((e) => {
+  const events = [...picks, ...seen.values(), ...wide, ...open.shows].filter((e) => {
     const k = `${e.sido}|${e.name.replace(/[^가-힣a-z0-9]/gi, '')}|${e.starts}`;
-    return live(e) && (e.sido !== '서울' || e.id.startsWith('seoul-')) && !same.has(k) && same.add(k);
+    // 날짜를 확인하지 못한 행사(sure가 false)는 싣지 않는다.
+    return live(e) && e.sure !== false && (e.sido !== '서울' || /^(?:seoul|pick)-/.test(e.id)) && !same.has(k) && same.add(k);
   });
   const areas = toAreas([...events, ...open.markets]);
   if (key) await addWeather(key, areas).catch((e) => console.error('[날씨]', e.message));
@@ -175,7 +181,7 @@ export async function collect({ quick = false } = {}) {
     brands: items.filter((b) => !b.ends || b.ends >= today),
     weekly,
     events: events.map((e) => ({ ...e, withs: e.withs ?? whoWith(e) })).sort((a, b) => a.ends.localeCompare(b.ends)),
-    festivals: open.festivals.filter((e) => e.sido !== '서울' && live(e)).sort((a, b) => a.starts.localeCompare(b.starts)),
+    festivals: open.festivals.filter((e) => e.sido !== '서울' && e.sure !== false && live(e)).sort((a, b) => a.starts.localeCompare(b.starts)),
     markets: open.markets,
     areas,
   };

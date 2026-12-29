@@ -17,6 +17,7 @@ export type FreeEvent = {
   ends: string; time: string; who: string; added: string; closed: number[];
   holidayOff: boolean; link: string; lat?: number; lon?: number;
   name: string; spot: string; sido: string; addr: string; fee: string; host: string; phone: string; about: string;
+  /** 포스터 주소 */ img?: string;
   withs?: string[]; asOf?: string;
   /** false면 날짜를 직접 확인하지 못한 행사. 오늘 열린다고 말하지 않는다. */
   sure?: boolean; checked?: string;

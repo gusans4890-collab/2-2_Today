@@ -5,12 +5,12 @@ import { createContext, useContext } from 'react';
  */
 export const ORANGE = { main: '#FFBE55', onMain: '#3B2205', text: '#8F5A06', textDark: '#FFC585', tint: '#FFF4E4', tintDark: '#33271A' };
 const light = {
-  dark: false, bg: '#FFFFFF', card: '#F4F5F7', raised: '#FFFFFF', ink: '#17191E', sub: '#626975', line: '#E5E7EB',
-  accent: ORANGE.main, onAccent: ORANGE.onMain, hot: ORANGE.text, tint: ORANGE.tint, bar: '#FFFFFFD9',
+  dark: false, bg: '#FFFFFF', card: '#F4F5F7', raised: '#FFFFFF', ink: '#17191E', sub: '#626975', mute: '#ABB2BD', line: '#E5E7EB',
+  accent: ORANGE.main, onAccent: ORANGE.onMain, hot: ORANGE.text, tint: ORANGE.tint, bar: '#FFFFFFD9', brand: '#FFCE73', brandSoft: '#FFE3AE',
 };
 const dark: typeof light = {
-  dark: true, bg: '#000000', card: '#1B1C1F', raised: '#2B2D31', ink: '#F5F6F8', sub: '#A2A8B3', line: '#303237',
-  accent: ORANGE.main, onAccent: ORANGE.onMain, hot: ORANGE.textDark, tint: ORANGE.tintDark, bar: '#0E0F11D9',
+  dark: true, bg: '#000000', card: '#1B1C1F', raised: '#2B2D31', ink: '#F5F6F8', sub: '#A2A8B3', mute: '#6E7480', line: '#303237',
+  accent: ORANGE.main, onAccent: ORANGE.onMain, hot: ORANGE.textDark, tint: ORANGE.tintDark, bar: '#0E0F11D9', brand: '#4A3510', brandSoft: '#634A1C',
 };
 export type Theme = typeof light;
 export type Mode = 'auto' | 'light' | 'dark';

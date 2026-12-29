@@ -44,6 +44,7 @@ export function toCulture(d) {
     sido: sidoOf(addr) || sidoOf(d.area ?? ''), gu: cityOf(addr) || (d.sigungu ?? ''), place: d.place ?? '', spot: (d.place ?? '').replace(/\([^)]*\)/g, '').trim(), addr,
     starts, ends, time: '', who: '', fee: d.price, host: '', about: (d.contents1 ?? '').slice(0, 300),
     phone: d.phone?.match(/(?<!\d)0(?!1)\d{1,2}-\d{3,4}-\d{4}(?!\d)/)?.[0] ?? '', added: d.firstSeen, closed: [], holidayOff: false,
+    img: (/^https?:\/\//.test(d.imgUrl ?? '') ? d.imgUrl : /^https?:\/\//.test(d.thumbnail ?? '') ? d.thumbnail : '').replace(/^http:/, 'https:'),
     link: /^https?:\/\//.test(d.url ?? '') ? d.url : /^https?:\/\//.test(d.placeUrl ?? '') ? d.placeUrl : '',
     ...(lat > 33 && lat < 39 && lon > 124 && lon < 132 ? { lat, lon } : {}),
   };
@@ -84,6 +85,8 @@ export async function culture(key, file, today, until, { most = MAX_DETAILS, wai
     return kept;
   }
   const want = [...list.values()].filter((x) => x.seq && !/서울/.test(x.area ?? ''));
+  // 예전에 저장한 것에는 사진 주소가 없어 목록에 있는 것을 채운다.
+  for (const x of want) if (cache[x.seq] && x.thumbnail) cache[x.seq].thumbnail ||= x.thumbnail;
   const todo = want.filter((x) => !cache[x.seq]).slice(0, most);
   // 빨리 물으면 포털이 429로 거절하므로 하나씩 천천히 읽고, 거절당하면 더 오래 쉰다.
   const why = {};
@@ -94,7 +97,7 @@ export async function culture(key, file, today, until, { most = MAX_DETAILS, wai
       await wait(GAP);
       try {
         const d = parseItems(await call(key, 'detail2', { seq: x.seq }))[0];
-        if (d) cache[x.seq] = { ...x, ...d, thumbnail: undefined, imgUrl: undefined, firstSeen: today };
+        if (d) cache[x.seq] = { ...x, ...d, thumbnail: x.thumbnail || d.thumbnail, firstSeen: today };
         inRow = 0;
         if (++read % 20 === 0) await save(); // 도중에 꺼져도 읽은 것은 남긴다.
         break;

@@ -7,7 +7,8 @@ import {
   AccessibilityInfo, ActivityIndicator, Animated, BackHandler, Easing, Image, PanResponder, Platform, StyleSheet, useColorScheme, useWindowDimensions, View,
 } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { FindMarket } from './src/find';
+import { Icon } from './src/icon';
+import { FindEvent, FindMarket } from './src/find';
 import { Detail, Filter, Standing } from './src/pages';
 import { Sheet } from './src/sheet';
 import { Events, Markets, Saved, Settings, Today } from './src/screens';
@@ -22,8 +23,8 @@ import { Big, native, Press, T, tick } from './src/ui';
 if (native) SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'today' | 'events' | 'markets' | 'saved' | 'settings';
-const TABS = [['today', '오늘', 'gift'], ['events', '행사', 'calendar'], ['markets', '장날', 'storefront'], ['saved', '찜', 'heart'], ['settings', '설정', 'person-circle']] as const;
-const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '늘 있는 혜택', filter: '필터', find: '시장 찾기' };
+const TABS = [['today', '오늘', 'gift'], ['events', '행사', 'calendar'], ['markets', '장날', 'store'], ['saved', '찜', 'heart'], ['settings', '설정', 'person']] as const;
+const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '늘 있는 혜택', filter: '필터', find: '찾기' };
 
 export default function App() {
   const { width, height } = useWindowDimensions();
@@ -101,7 +102,7 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
   return (
     <View style={[s.fill, { backgroundColor: t.bg, overflow: 'hidden' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <Animated.View aria-hidden={stack.length > 0} style={[s.fill, { transform: [{ translateX: under.interpolate({ inputRange: [0, 1], outputRange: [0, -w * 0.28] }) }] }]}>
-        {show('today', <Today top={top} goSettings={() => setTab('settings')} goEvents={() => setTab('events')} goMarkets={() => setTab('markets')} />)}
+        {show('today', <Today top={top} goEvents={() => setTab('events')} goMarkets={() => setTab('markets')} />)}
         {show('events', <Events top={top} />)}
         {show('markets', <Markets top={top} />)}
         {show('saved', <Saved top={top} />)}
@@ -110,7 +111,7 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
           {TABS.map(([k, label, icon]) => (
             <View key={k} style={s.fill}>
               <Press role="tab" label={label} selected={tab === k} scale={0.9} onPress={() => { tick(); if (tab === k) goTop(k); else setTab(k); }} style={s.tab}>
-                <Ionicons name={tab === k ? icon : `${icon}-outline`} size={25} color={tab === k ? t.ink : t.sub} />
+                <Icon name={icon} size={26} color={tab === k ? t.ink : t.mute} />
                 <T as="tiny" style={{ color: tab === k ? t.ink : t.sub }}>{label}</T>
               </Press>
             </View>
@@ -186,11 +187,11 @@ function Pushed({ page, top, w, still, under, front, pop }: {
   return (
     <Animated.View {...pan.panHandlers} aria-hidden={!front} style={[StyleSheet.absoluteFill, s.push, { backgroundColor: t.bg, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [w, 0] }) }] }]}>
       <View style={[s.nav, { paddingTop: top }]}>
-        <Press label="뒤로" onPress={back} style={s.back}><Ionicons name="chevron-back" size={27} color={t.ink} /></Press>
+        <Press label="뒤로" onPress={back} style={s.back}><Icon name="back" size={27} color={t.ink} /></Press>
         <T as="row">{TITLE[page.kind]}</T>
-        {link ? <Press label="공유하기" onPress={() => share(link, say)} style={s.back}><Ionicons name="share-outline" size={24} color={t.ink} /></Press> : <View style={s.back} />}
+        {link ? <Press label="공유하기" onPress={() => share(link, say)} style={s.back}><Icon name="share" size={24} color={t.ink} /></Press> : <View style={s.back} />}
       </View>
-      {page.kind === 'standing' ? <Standing /> : page.kind === 'find' ? <FindMarket /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
+      {page.kind === 'standing' ? <Standing /> : page.kind === 'find' ? (page.of === 'events' ? <FindEvent /> : <FindMarket />) : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
     </Animated.View>
   );
 }

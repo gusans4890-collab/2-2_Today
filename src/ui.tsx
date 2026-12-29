@@ -1,11 +1,10 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
+import { Icon, type IconName } from './icon';
 import { ART, type ArtName } from './art';
 import { EDGE, type, useTheme } from './theme';
 
-export type IconName = keyof typeof Ionicons.glyphMap;
 export const native = Platform.OS !== 'web';
 // 아이폰에서는 시스템 글꼴, PC 미리보기에서는 비슷한 Pretendard를 쓴다.
 const font = native ? {} : { fontFamily: 'Pretendard, -apple-system, sans-serif' };
@@ -88,11 +87,11 @@ export function Row({ art, tile, title, strong, sub, more, right, side, onPress,
   }
   return onPress ? <Press onPress={onPress} label={label} scale={0.98} style={box}>{body}</Press> : <View style={box}>{body}</View>;
 }
-export const Next = () => { const t = useTheme(); return <Ionicons name="chevron-forward" size={18} color={t.sub} />; };
+export const Next = () => { const t = useTheme(); return <Icon name="next" size={18} color={t.sub} />; };
 
-export const Head = ({ text, sub }: { text: string; sub?: string }) => (
-  <View style={u.head}>
-    <T as="head" accessibilityRole="header">{text}</T>
+export const Head = ({ text, sub, tight }: { text: string; sub?: string; tight?: boolean }) => (
+  <View style={[u.head, tight && { marginTop: 18, marginBottom: 8 }]}>
+    <T as={tight ? 'row' : 'head'} accessibilityRole="header">{text}</T>
     {!!sub && <Sub style={{ marginTop: 4 }}>{sub}</Sub>}
   </View>
 );
@@ -140,7 +139,7 @@ export const Big = ({ text, onPress, soft, icon }: { text: string; onPress: () =
   const color = soft ? t.ink : t.onAccent;
   return (
     <Press onPress={onPress} label={text} style={[u.big, { flexDirection: 'row', gap: 6, backgroundColor: soft ? t.card : t.accent }]}>
-      {!!icon && <Ionicons name={icon} size={18} color={color} />}<T as="row" style={{ color, fontWeight: '700' }}>{text}</T>
+      {!!icon && <Icon name={icon} size={18} color={color} />}<T as="row" style={{ color, fontWeight: '700' }}>{text}</T>
     </Press>
   );
 };
@@ -149,7 +148,7 @@ export const Chip = ({ icon, text, on, onPress, label }: { icon: IconName; text:
   const c = on ? t.hot : t.ink;
   return (
     <Press onPress={() => { tick(); onPress(); }} selected={on} label={label ?? text} style={[u.chip, { backgroundColor: on ? t.tint : t.card }]}>
-      <Ionicons name={icon} size={16} color={c} /><T as="small" style={{ color: c, fontWeight: '600' }}>{text}</T>
+      <Icon name={icon} size={16} color={c} /><T as="small" style={{ color: c, fontWeight: '600' }}>{text}</T>
     </Press>
   );
 };
