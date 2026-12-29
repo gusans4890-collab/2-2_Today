@@ -76,15 +76,18 @@ const EventBody = memo(function EventBody({ e, km, left, open }: { e: FreeEvent;
   );
 });
 /** 옆으로 넘겨 보는 포스터 */
-export function PosterCard({ e, w = 118, h = 146 }: { e: FreeEvent; w?: number; h?: number }) {
+export function PosterCard({ e, w = 118, h = 146, plate }: { e: FreeEvent; w?: number; h?: number; /** 색 바탕 위에서 글자가 또렷하도록 흰 판에 올린다 */ plate?: boolean }) {
+  const t = useTheme();
   const { now, open } = useApp();
   const left = eventLeft(e, now);
   return (
-    <Press onPress={() => open({ kind: 'event', id: e.id })} label={`${e.name}, ${left}`} style={{ width: w }}>
-      <Poster e={e} w={w} h={h} round={16} />
+    <Press onPress={() => open({ kind: 'event', id: e.id })} label={`${e.name}, ${left}`} style={[{ width: w }, plate && { backgroundColor: t.bg, borderRadius: 18, overflow: 'hidden' }]}>
+      <Poster e={e} w={w} h={h} round={plate ? 0 : 16} />
       <View style={s.badge}><Cost e={e} /></View>
-      <T as="small" numberOfLines={1} style={{ marginTop: 6, fontWeight: '600' }}>{e.name}</T>
+      <View style={plate && s.plate}>
+      <T as="small" numberOfLines={1} style={{ marginTop: plate ? 0 : 6, fontWeight: '700' }}>{e.name}</T>
       <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>{`${left} · ${e.sido === '서울' ? e.gu : e.sido}`}</Sub>
+      </View>
     </Press>
   );
 }
@@ -99,5 +102,6 @@ const s = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   heart: { position: 'absolute', right: -11, top: 4 },
   venue: { position: 'absolute', right: 6, bottom: 6, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: '#00000099' },
+  plate: { paddingHorizontal: 12, paddingTop: 9, paddingBottom: 11 },
   badge: { position: 'absolute', left: 8, top: 8 },
 });
