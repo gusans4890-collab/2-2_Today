@@ -84,7 +84,7 @@ export function PosterCard({ e, w = 118, h = 146, plate }: { e: FreeEvent; w?: n
   return (
     <Press onPress={() => open({ kind: 'event', id: e.id })} label={`${e.name}, ${left}`} style={[{ width: w }, plate && { backgroundColor: t.bg, borderRadius: 18, overflow: 'hidden' }]}>
       <Poster e={e} w={w} h={h} round={plate ? 0 : 16} />
-      <View style={s.badge}><Cost e={e} /></View>
+      {!plate && <View style={s.badge}><Cost e={e} /></View>}
       <View style={plate && s.plate}>
       <T as="small" numberOfLines={1} style={{ marginTop: plate ? 0 : 6, fontWeight: '700' }}>{e.name}</T>
       <Sub numberOfLines={1} style={{ fontSize: 13, lineHeight: 18 }}>{`${left} · ${e.sido === '서울' ? e.gu : e.sido}`}</Sub>
