@@ -69,7 +69,17 @@ export async function listAll(ask, size = 100) {
 export async function culture(key, file, today, until) {
   let cache = {};
   try { cache = JSON.parse(await readFile(file, 'utf8')); } catch {}
-  const list = await listAll((params) => call(key, 'period2', { ...params, from: today.replaceAll('-', ''), to: until.replaceAll('-', '') }));
+  const now = today.replaceAll('-', '');
+  let list;
+  try {
+    list = await listAll((params) => call(key, 'period2', { ...params, from: now, to: until.replaceAll('-', '') }));
+  } catch (e) {
+    // 연결이 끊겨도 받아 둔 행사는 끝날 때까지 계속 보여 준다.
+    const kept = Object.values(cache).filter((d) => (d.endDate ?? '') >= now).map(toCulture).filter(Boolean);
+    if (!kept.length) throw e;
+    console.error(`[전국 행사] ${e.message} - 받아 둔 ${kept.length}건을 씁니다`);
+    return kept;
+  }
   const want = [...list.values()].filter((x) => x.seq && !/서울/.test(x.area ?? ''));
   const todo = want.filter((x) => !cache[x.seq]).slice(0, MAX_DETAILS);
   // 한꺼번에 물으면 거절당할 수 있어 두 줄로 천천히 읽고, 안 되면 조금 쉬었다가 두 번 더 해 본다.
@@ -95,7 +105,6 @@ export async function culture(key, file, today, until) {
   };
   await Promise.all([work(), work()]);
   if (failed) console.error(`[전국 행사] 상세를 읽지 못한 것 ${failed}건, 다음에 읽을 것 ${todo.length}건:`, why);
-  const now = today.replaceAll('-', '');
   cache = Object.fromEntries(Object.entries(cache).filter(([, d]) => (d.endDate ?? '') >= now));
   await writeFile(file, JSON.stringify(cache));
   return want.map((x) => cache[x.seq] && toCulture(cache[x.seq])).filter(Boolean);

@@ -12,6 +12,10 @@ import { Detail, Filter, Standing } from './src/pages';
 import { Sheet } from './src/sheet';
 import { Events, Markets, Saved, Settings, Today } from './src/screens';
 import { StoreProvider, useApp, type Page } from './src/state';
+import { shareOf, share } from './src/share';
+import { ToastBar } from './src/toast';
+import { Welcome } from './src/welcome';
+import './src/install';
 import { ThemeCtx, themes, useTheme } from './src/theme';
 import { Big, native, Press, T, tick } from './src/ui';
 
@@ -67,7 +71,7 @@ function Root({ framed = false }: { framed?: boolean }) {
 
 function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: () => void }) {
   const t = useTheme();
-  const { feed, failed, load, now } = useApp();
+  const { feed, failed, load, now, goTop, welcomed } = useApp();
   const inset = useSafeAreaInsets();
   const top = framed ? 54 : inset.top;
   const bottom = framed ? 26 : inset.bottom;
@@ -93,7 +97,7 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
       </View>
     );
   }
-  const show = (k: Tab, el: ReactNode) => <View key={k} style={[StyleSheet.absoluteFill, tab !== k && s.hidden]}>{el}</View>;
+  const show = (k: Tab, el: ReactNode) => <Pane key={k} on={tab === k} still={still}>{el}</Pane>;
   return (
     <View style={[s.fill, { backgroundColor: t.bg, overflow: 'hidden' }]} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       <Animated.View aria-hidden={stack.length > 0} style={[s.fill, { transform: [{ translateX: under.interpolate({ inputRange: [0, 1], outputRange: [0, -w * 0.28] }) }] }]}>
@@ -105,7 +109,7 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
         <BlurView intensity={60} tint={t.dark ? 'dark' : 'light'} style={[s.tabs, { paddingBottom: Math.max(bottom, 8), borderColor: t.line, backgroundColor: t.bar }]}>
           {TABS.map(([k, label, icon]) => (
             <View key={k} style={s.fill}>
-              <Press role="tab" label={label} selected={tab === k} scale={0.9} onPress={() => { tick(); setTab(k); }} style={s.tab}>
+              <Press role="tab" label={label} selected={tab === k} scale={0.9} onPress={() => { tick(); if (tab === k) goTop(k); else setTab(k); }} style={s.tab}>
                 <Ionicons name={tab === k ? icon : `${icon}-outline`} size={25} color={tab === k ? t.ink : t.sub} />
                 <T as="tiny" style={{ color: tab === k ? t.ink : t.sub }}>{label}</T>
               </Press>
@@ -117,6 +121,8 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
         <Pushed key={i} page={p} top={top} w={w} still={still} under={i === 0 ? under : undefined} front={i === stack.length - 1} pop={pop} />
       ))}
       <Sheet bottom={bottom} />
+      {welcomed === false && <Welcome top={top} bottom={bottom} />}
+      <ToastBar bottom={stack.length ? bottom + 104 : bottom + 72} />
       {framed && (
         <View style={s.status} pointerEvents="none" aria-hidden>
           <T style={[s.clock, { color: t.ink }]}>{Math.floor(now.minutes / 60)}:{String(now.minutes % 60).padStart(2, '0')}</T>
@@ -129,11 +135,26 @@ function Shell({ framed, stack, pop }: { framed: boolean; stack: Page[]; pop: ()
   );
 }
 
+/** 탭 하나의 화면. 바꾸면 살짝 떠오르며 나타나고, 보던 자리는 그대로 남는다. */
+function Pane({ on, still, children }: { on: boolean; still: boolean; children: ReactNode }) {
+  const v = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (!on || still) return;
+    v.setValue(0);
+    Animated.timing(v, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [on, still, v]);
+  return <Animated.View style={[StyleSheet.absoluteFill, !on && s.hidden, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
+}
+
 /** 오른쪽에서 밀려 들어오고, 오른쪽으로 밀면 닫히는 화면 */
 function Pushed({ page, top, w, still, under, front, pop }: {
   page: Page; top: number; w: number; still: boolean; under?: Animated.Value; front: boolean; pop: () => void;
 }) {
   const t = useTheme();
+  const { feed, say } = useApp();
+  const link = shareOf(page, feed!);
   const own = useRef(new Animated.Value(0)).current;
   const slide = under ?? own; // 0 = 화면 밖, 1 = 다 들어옴
   useEffect(() => {
@@ -167,7 +188,7 @@ function Pushed({ page, top, w, still, under, front, pop }: {
       <View style={[s.nav, { paddingTop: top }]}>
         <Press label="뒤로" onPress={back} style={s.back}><Ionicons name="chevron-back" size={27} color={t.ink} /></Press>
         <T as="row">{TITLE[page.kind]}</T>
-        <View style={s.back} />
+        {link ? <Press label="공유하기" onPress={() => share(link, say)} style={s.back}><Ionicons name="share-outline" size={24} color={t.ink} /></Press> : <View style={s.back} />}
       </View>
       {page.kind === 'standing' ? <Standing /> : page.kind === 'find' ? <FindMarket /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
     </Animated.View>

@@ -7,6 +7,7 @@ import type { Mode } from './theme';
 import { distanceKm, seoulNow } from './when';
 
 export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'find' } | { kind: 'filter'; of: 'events' | 'markets' };
+export type Toast = { id: number; text: string; undo?: () => void };
 export type When = 'today' | 'last' | 'new' | 'soon';
 
 function useSet(key: string) {
@@ -46,6 +47,20 @@ function useStore(open: (p: Page) => void) {
   // 위치는 메모리에만 두고 저장하거나 보내지 않는다.
   const [here, setHere] = useState<Point | null>(null);
   const [whereMsg, setWhereMsg] = useState('');
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [rise, setRise] = useState({ tab: '', n: 0 });
+  // 처음 켰을 때만 안내를 보여 준다. null은 아직 읽는 중이다.
+  const [welcomed, setWelcomed] = useState<boolean | null>(null);
+  useEffect(() => { readText('welcomed').then((x) => setWelcomed(!!x)); }, []);
+  const endWelcome = useCallback(() => { setWelcomed(true); writeText('welcomed', '1'); }, []);
+  const say = useCallback((text: string, undo?: () => void) => setToast({ text, undo, id: Date.now() }), []);
+  const hush = useCallback(() => setToast(null), []);
+  const goTop = useCallback((tab: string) => setRise((x) => ({ tab, n: x.n + 1 })), []);
+  /** 찜하고, 되돌릴 수 있는 짧은 알림을 띄운다. */
+  const save = useCallback((id: string) => {
+    toggleSaved(id);
+    say(saved.includes(id) ? '찜에서 뺐어요' : '찜했어요', () => { toggleSaved(id); setToast(null); });
+  }, [saved, toggleSaved, say]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,7 +96,7 @@ function useStore(open: (p: Page) => void) {
     } catch { setWhereMsg('지금은 위치를 확인할 수 없어요. 지역을 직접 골라 주세요.'); return false; }
   }, [here, setSort]);
 
-  return { feed, offline, failed, loading, now, saved, toggleSaved, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, when, setWhen, mode, setMode, here, whereMsg, locate, leave, sort, setSort, sheet, setSheet, load, open };
+  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, who, setWho, when, setWhen, mode, setMode, here, whereMsg, locate, leave, sort, setSort, sheet, setSheet, load, open };
 }
 export type Store = ReturnType<typeof useStore>;
 const Ctx = createContext<Store | null>(null);

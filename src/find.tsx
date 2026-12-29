@@ -5,6 +5,7 @@ import type { Market } from './feed';
 import { marketOn, nextMarketDays } from './market';
 import { origin } from './order';
 import { findMarkets } from './search';
+import { Heart } from './rows';
 import { sorted, useApp } from './state';
 import { EDGE, type, useTheme } from './theme';
 import { Foot, Head, Press, Row, Sub, T } from './ui';
@@ -21,7 +22,7 @@ function Found({ m }: { m: Market }) {
   const { now, open } = useApp();
   const { when, date } = nextText(m, now);
   const ends = m.days.map((d) => d % 10).join('·');
-  return <Row tile={m.days.slice(0, 2).map((d) => d % 10).join('·')} title={m.name} strong={when} sub={`${when === '오늘 장날' ? '' : `${date}, `}끝자리 ${ends}일`} more={m.addr} onPress={() => open({ kind: 'market', id: m.id })} inset={EDGE} />;
+  return <Row tile={m.days.slice(0, 2).map((d) => d % 10).join('·')} title={m.name} strong={when} sub={`${when === '오늘 장날' ? '' : `${date}, `}끝자리 ${ends}일`} more={m.addr} onPress={() => open({ kind: 'market', id: m.id })} inset={EDGE} side={<Heart id={m.id} name={m.name} />} />;
 }
 
 /** 전국의 장을 이름이나 동네로 찾는 화면 */

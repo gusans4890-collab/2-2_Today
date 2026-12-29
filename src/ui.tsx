@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Image, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type ViewStyle } from 'react-native';
 import { ART, type ArtName } from './art';
 import { EDGE, type, useTheme } from './theme';
@@ -55,8 +55,8 @@ export const Card = ({ children, style }: { children: ReactNode; style?: StylePr
 };
 
 /** 앱의 모든 목록이 쓰는 한 줄. 그림, 제목(두 줄까지), 강조할 말과 설명 한 줄. */
-export function Row({ art, tile, title, strong, sub, more, right, onPress, label, inset = 0 }: {
-  art?: ArtName; tile?: string | [string, string]; more?: string; title: string; strong?: string; sub?: string; right?: ReactNode; onPress?: () => void; label?: string; inset?: number;
+export function Row({ art, tile, title, strong, sub, more, right, side, onPress, label, inset = 0 }: {
+  art?: ArtName; tile?: string | [string, string]; more?: string; title: string; strong?: string; sub?: string; right?: ReactNode; /** 줄과 따로 눌리는 버튼 */ side?: ReactNode; onPress?: () => void; label?: string; inset?: number;
 }) {
   const t = useTheme();
   const body = (
@@ -78,6 +78,14 @@ export function Row({ art, tile, title, strong, sub, more, right, onPress, label
     </>
   );
   const box = [u.row, { paddingHorizontal: inset }];
+  if (side && onPress) {
+    return (
+      <View style={u.sideRow}>
+        <View style={u.fill}><Press onPress={onPress} label={label} scale={0.98} style={[box, { paddingRight: 0 }]}>{body}</Press></View>
+        <View style={{ marginRight: Math.max(0, inset - 11) }}>{side}</View>
+      </View>
+    );
+  }
   return onPress ? <Press onPress={onPress} label={label} scale={0.98} style={box}>{body}</Press> : <View style={box}>{body}</View>;
 }
 export const Next = () => { const t = useTheme(); return <Ionicons name="chevron-forward" size={18} color={t.sub} />; };
@@ -149,7 +157,7 @@ export const Chip = ({ icon, text, on, onPress, label }: { icon: IconName; text:
 export const Toggle = ({ on }: { on: boolean }) => {
   const t = useTheme();
   const v = useRef(new Animated.Value(on ? 1 : 0)).current;
-  Animated.spring(v, { toValue: on ? 1 : 0, speed: 24, bounciness: 4, useNativeDriver: native }).start();
+  useEffect(() => { Animated.spring(v, { toValue: on ? 1 : 0, speed: 24, bounciness: 4, useNativeDriver: native }).start(); }, [on, v]);
   return (
     <View style={[u.track, { backgroundColor: on ? t.accent : t.dark ? '#44474E' : '#D3D6DC' }]}>
       <Animated.View style={[u.knob, { transform: [{ translateX: v.interpolate({ inputRange: [0, 1], outputRange: [0, 20] }) }] }]} />
@@ -161,6 +169,7 @@ export const u = StyleSheet.create({
   fill: { flex: 1 },
   card: { borderRadius: 24, marginHorizontal: EDGE, paddingVertical: 8, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 76, paddingVertical: 12 },
+  sideRow: { flexDirection: 'row', alignItems: 'center' },
   rowText: { flex: 1, gap: 2 },
   tile: { width: 52, height: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   head: { paddingHorizontal: EDGE, marginTop: 40, marginBottom: 12 },

@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Animated, RefreshControl, StyleSheet, View } from 'react-native';
 import { brandArt } from './art';
 import type { FreeEvent } from './feed';
+import { Install } from './install';
 import { Logo } from './logo';
 import { marketOn, plusDays } from './market';
 import { BrandRow, brandLeft, EventRow, MarketRow, WHO, WhoPick } from './rows';
@@ -19,12 +20,22 @@ export const updated = (iso: string) => {
 };
 
 /** 큰 제목이 있고, 내리면 위에 작은 제목이 나타나는 화면. list가 있으면 긴 목록으로 그린다. */
-function Screen<X extends { id: string }>({ title, small, over, top, action, children, list, row, empty, foot }: {
-  title: string; small?: string; over?: ReactNode; top: number; action?: ReactNode; children?: ReactNode; list?: X[]; row?: (x: X) => ReactNode; empty?: ReactNode; foot?: ReactNode;
+function Screen<X extends { id: string }>({ id, title, small, over, top, action, children, list, row, empty, foot }: {
+  id: string; title: string; small?: string; over?: ReactNode; top: number; action?: ReactNode; children?: ReactNode; list?: X[]; row?: (x: X) => ReactNode; empty?: ReactNode; foot?: ReactNode;
 }) {
   const t = useTheme();
   const app = useApp();
   const y = useRef(new Animated.Value(0)).current;
+  const ref = useRef<{ scrollTo?: (o: object) => void; scrollToOffset?: (o: object) => void }>(null);
+  // 보고 있는 탭을 다시 누르면 맨 위로 올라간다.
+  const seen = useRef(app.rise.n);
+  useEffect(() => {
+    if (app.rise.n === seen.current) return;
+    seen.current = app.rise.n;
+    if (app.rise.tab !== id) return;
+    if (list) ref.current?.scrollToOffset?.({ offset: 0, animated: true });
+    else ref.current?.scrollTo?.({ y: 0, animated: true });
+  }, [app.rise, id, list]);
   const bar = y.interpolate({ inputRange: [34, 62], outputRange: [0, 1], extrapolate: 'clamp' });
   const shared = {
     contentContainerStyle: { paddingTop: top + 12, paddingBottom: 130 }, scrollEventThrottle: 16, showsVerticalScrollIndicator: false,
@@ -35,9 +46,9 @@ function Screen<X extends { id: string }>({ title, small, over, top, action, chi
   return (
     <View style={s.fill}>
       {list ? (
-        <Animated.FlatList {...shared} data={list as never[]} keyExtractor={(x) => (x as X).id} initialNumToRender={10} renderItem={({ item }) => <>{row!(item as X)}</>}
-          ListHeaderComponent={header} ListEmptyComponent={<>{empty}</>} ListFooterComponent={<>{foot}</>} />
-      ) : <Animated.ScrollView {...shared}>{header}{foot}</Animated.ScrollView>}
+        <Animated.FlatList ref={ref as never} {...shared} data={list as never[]} keyExtractor={(x) => (x as X).id} initialNumToRender={10} renderItem={({ item }) => <>{row!(item as X)}</>}
+          ListHeaderComponent={header} ListEmptyComponent={<View>{empty}</View>} ListFooterComponent={<View>{foot}</View>} />
+      ) : <Animated.ScrollView ref={ref as never} {...shared}>{header}{foot}</Animated.ScrollView>}
       <Animated.View pointerEvents="none" style={[s.small, { height: top + 44, opacity: bar, backgroundColor: t.bg, borderColor: t.line }]}>
         <T as="row" aria-hidden>{small ?? title}</T>
       </Animated.View>
@@ -72,7 +83,7 @@ export function Today({ top, goSettings, goEvents, goMarkets }: { top: number; g
   const locate = useHere('events');
 
   return (
-    <Screen top={top} small="오늘의 공짜" title={lead.length ? `${last.length ? '오늘 끝나는' : '새로 나온'}\n${noun} ${lead.length}개 있어요` : '오늘은 새로 나온\n공짜가 없어요'} over={<>
+    <Screen id="today" top={top} small="오늘의 공짜" title={lead.length ? `${last.length ? '오늘 끝나는' : '새로 나온'}\n${noun} ${lead.length}개 있어요` : '오늘은 새로 나온\n공짜가 없어요'} over={<>
       <View style={s.logo}><Logo /></View>
       <View style={s.dateLine}>
         <Sub>{`${shortDate(now.today)} ${WEEK[now.weekday]}요일`}</Sub>
@@ -158,7 +169,7 @@ export function Events({ top }: { top: number }) {
   const shown = useMemo(() => pickEvents(app), [app.feed, app.now.today, app.when, app.who, app.here, app.region, app.gu, app.sort]);
   const guess = app.who === 'couple' || app.who === 'parents';
   return (
-    <Screen key={app.who + app.when + app.sort + whereText(app)} top={top} title="무료 행사" list={shown} row={(e) => <EventRow e={e} />}
+    <Screen key={app.who + app.when + app.sort + whereText(app)} id="events" top={top} title="무료 행사" list={shown} row={(e) => <EventRow e={e} />}
       empty={<Empty title="맞는 행사가 없어요" text="지역이나 날짜를 바꿔 보세요." />}
       foot={<Foot>{`${guess ? '커플과 부모님 추천은 행사 종류를 보고 고른 것이에요. ' : ''}예약이 필요한 행사도 있으니 상세 안내를 확인해 주세요.`}</Foot>}>
       <View style={s.whoWrap}><WhoPick value={WHO.some(([k]) => k === app.who) ? app.who : 'all'} onPick={app.setWho} /></View>
@@ -179,7 +190,7 @@ export function Markets({ top }: { top: number }) {
     : sorted(feed!.markets.filter((m) => marketOn(m.days, day) !== 'no'), app)), [feed, now.today, tab, day, app.here, app.region, app.gu, app.sort]);
   const asOf = feed!.markets[0]?.asOf;
   return (
-    <Screen key={tab + app.sort + whereText(app)} top={top} title="장날과 축제" action={<Press label="시장 검색" onPress={() => app.open({ kind: 'find' })} style={s.find}><Ionicons name="search" size={25} color={t.ink} /></Press>} list={list as { id: string }[]}
+    <Screen key={tab + app.sort + whereText(app)} id="markets" top={top} title="장날과 축제" action={<Press label="시장 검색" onPress={() => app.open({ kind: 'find' })} style={s.find}><Ionicons name="search" size={25} color={t.ink} /></Press>} list={list as { id: string }[]}
       row={(x) => (tab === 'fest' ? <EventRow e={x as FreeEvent} /> : <MarketRow m={x as never} />)}
       empty={<Empty title={tab === 'fest' ? '예정된 축제가 없어요' : '이날은 서는 장이 없어요'} text="다른 날이나 다른 지역을 골라 보세요." />}
       foot={<Foot>{tab === 'fest' ? '축제는 요금이 있을 수 있어요. 날짜 확인 필요라고 적힌 것은 아직 확정된 날짜를 찾지 못한 것이에요. 출처: 전국문화축제표준데이터(공공데이터포털).'
@@ -198,8 +209,8 @@ export function Saved({ top }: { top: number }) {
   const done = feed!.brands.filter((b) => got.includes(b.id));
   const none = !brands.length && !events.length && !markets.length;
   return (
-    <Screen top={top} title="찜">
-      {none && <View style={s.none}><Art name="couple" size={120} /><Empty title="아직 찜한 것이 없어요" text="마음에 드는 것을 열고 하트를 눌러 보세요. 기간이 끝나면 알아서 사라져요." /></View>}
+    <Screen id="saved" top={top} title="찜">
+      {none && <View style={s.none}><Art name="couple" size={120} /><Empty title="아직 찜한 것이 없어요" text="목록에서 하트를 눌러 보세요. 기간이 끝나면 알아서 사라져요." /></View>}
       {!!brands.length && <><Head text="혜택" />{brands.map((b) => <BrandRow key={b.id} b={b} />)}</>}
       {!!events.length && <><Head text="행사" />{events.map((e) => <EventRow key={e.id} e={e} />)}</>}
       {!!markets.length && <><Head text="장날" />{markets.map((m) => <MarketRow key={m.id} m={m} />)}</>}
@@ -208,12 +219,12 @@ export function Saved({ top }: { top: number }) {
   );
 }
 
-const CARRIERS = [['skt', NEED.skt], ['skt-vip', NEED['skt-vip']], ['kt-vip', NEED['kt-vip']], ['lgu', NEED.lgu]] as const;
+export const CARRIERS = [['skt', NEED.skt], ['skt-vip', NEED['skt-vip']], ['kt-vip', NEED['kt-vip']], ['lgu', NEED.lgu]] as const;
 export function Settings({ top }: { top: number }) {
   const { mine, toggleMine, mode, setMode, feed, open } = useApp();
   const app = useApp();
   return (
-    <Screen top={top} title="설정">
+    <Screen id="settings" top={top} title="설정">
       <Head text="내 멤버십" sub="고르면 받을 수 없는 혜택을 숨겨요" />
       <Card>
         {CARRIERS.map(([id, label]) => (
@@ -226,6 +237,7 @@ export function Settings({ top }: { top: number }) {
       <Segment items={[['auto', '자동'], ['light', '흰색'], ['dark', '검은색']] as [Mode, string][]} value={mode} onChange={setMode} />
       <Head text="지역" />
       <Card><Row title={whereText(app)} sub="행사와 장날을 이 지역부터 보여 드려요" onPress={() => open({ kind: 'filter', of: 'markets' })} inset={20} right={<Next />} /></Card>
+      <Install />
       <Head text="정보" />
       <Card><Row title="목록 갱신" sub={updated(feed!.generatedAt)} inset={20} /></Card>
       <Foot>{`행사: ${feed!.source}. 장날과 축제: 전국전통시장표준데이터, 전국문화축제표준데이터(공공데이터포털).${feed!.areas.some((a) => a.sky) ? ' 날씨: 기상청 단기예보.' : ''}`}</Foot>

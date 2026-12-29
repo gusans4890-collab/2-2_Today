@@ -1,0 +1,14 @@
+{
+  "name": "오늘의 공짜",
+  "short_name": "오늘의 공짜",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#17171A",
+  "theme_color": "#17171A",
+  "icons": [
+    { "src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/app-icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

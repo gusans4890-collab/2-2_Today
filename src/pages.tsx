@@ -61,7 +61,7 @@ function Page({ id, art, over, title, strong, text, facts, main, map, foot, extr
   id: string; art?: ArtName; over: string; title: string; strong: string; text?: string; facts: Fact[]; main?: [string, () => void]; map?: () => void; foot?: string; extra?: ReactNode;
 }) {
   const t = useTheme();
-  const { saved, toggleSaved } = useApp();
+  const { saved, save } = useApp();
   const on = saved.includes(id);
   return (
     <View style={s.fill}>
@@ -88,7 +88,7 @@ function Page({ id, art, over, title, strong, text, facts, main, map, foot, extr
         {!!foot && <Foot>{foot}</Foot>}
       </ScrollView>
       <View style={[s.actions, { backgroundColor: t.bg }]}>
-        <Press label={on ? '찜 해제' : '찜하기'} selected={on} onPress={() => { bump(); toggleSaved(id); }} style={[s.square, { backgroundColor: t.card }]}>
+        <Press label={on ? '찜 해제' : '찜하기'} selected={on} onPress={() => { bump(); save(id); }} style={[s.square, { backgroundColor: t.card }]}>
           <Ionicons name={on ? 'heart' : 'heart-outline'} size={24} color={on ? t.accent : t.ink} />
         </Press>
         {extra}
@@ -104,7 +104,7 @@ const closedText = (closed: number[], n: Now) => (closed.length ? `${closed.map(
 
 export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: string }) {
   const t = useTheme();
-  const { feed, now, got, toggleGot, here } = useApp();
+  const { feed, now, got, toggleGot, here, say } = useApp();
   const away = (x: { lat?: number; lon?: number }) => (here && x.lat != null ? `현위치에서 ${kmLabel(distanceKm(here, x))}` : '');
   if (kind === 'brand') {
     const b = feed!.brands.find((x) => x.id === id);
@@ -116,7 +116,7 @@ export function Detail({ kind, id }: { kind: 'brand' | 'event' | 'market'; id: s
       ['기간', b.starts && b.ends ? (b.starts === b.ends ? `${day(b.starts)}${b.time ? ` ${b.time.replace('~', '부터 ')}까지` : ''}` : `${shortDate(b.starts)}부터 ${shortDate(b.ends)}까지`) : '정해진 날이 없어요'],
       ['지역', b.area], ['확인한 날', shortDate(b.checked)],
     ]} main={['공식 페이지로 가기', () => openLink(b.link)]} extra={
-      <Press label={done ? '받음 취소' : '받았어요'} selected={done} onPress={() => { bump(); toggleGot(id); }} style={[s.square, { backgroundColor: done ? t.tint : t.card }]}>
+      <Press label={done ? '받음 취소' : '받았어요'} selected={done} onPress={() => { bump(); toggleGot(id); say(done ? '받음을 취소했어요' : '받은 혜택으로 옮겼어요', () => { toggleGot(id); say('되돌렸어요'); }); }} style={[s.square, { backgroundColor: done ? t.tint : t.card }]}>
         <Ionicons name={done ? 'checkmark-circle' : 'checkmark-circle-outline'} size={25} color={done ? t.hot : t.ink} />
       </Press>
     } />;
