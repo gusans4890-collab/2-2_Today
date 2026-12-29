@@ -5,7 +5,7 @@ import { Icon } from './icon';
 import { brandArt, type ArtName } from './art';
 import type { Brand, FreeEvent } from './feed';
 import { nextWednesday } from './culture-day';
-import { Logo } from './logo';
+import { Logo, NAME } from './logo';
 import { marketOn, plusDays } from './market';
 import type { Market } from './feed';
 import { Calendar, weekdayOf } from './calendar';
@@ -107,7 +107,7 @@ export function Today({ top, goEvents, goShows, goMarkets }: { top: number; goEv
   const [ph, setPh] = useState(180);
   const fit = useCallback((h: number) => { if (Math.abs(h) > 1) setPh((x) => Math.max(92, Math.min(480, x + h))); }, []);
   return (
-    <Screen id="today" top={top} small="오늘의 공짜" plain spare={fit}>
+    <Screen id="today" top={top} small={NAME} plain spare={fit}>
       <View style={[s.field, { paddingTop: top + 10, marginTop: -(top + 12), backgroundColor: t.brand }]}>
         <View style={s.brandLine}>
           <Logo />

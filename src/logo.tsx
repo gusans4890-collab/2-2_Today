@@ -3,6 +3,8 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { type } from './theme';
 import { T } from './ui';
 
+/** 화면에 보이는 앱 이름. app.json의 name과 같게 둔다. */
+export const NAME = '오늘은 어디로';
 /** 막대 네 개의 왼쪽 자리 */
 export const BARS = [20.35, 36.85, 53.35, 69.85];
 /** 로고는 살구색과 흰색뿐이다. 아이콘과 시작 화면은 살구 바탕에 흰 선물, 앱 안에서는 뒤집어 흰 바탕에 살구 선물 */
@@ -19,7 +21,7 @@ export function Mark({ size, field }: { size: number; field?: boolean }) {
   );
 }
 export const Logo = () => (
-  <View accessible accessibilityRole="image" accessibilityLabel="오늘의 공짜" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-    <Mark size={34} field /><T style={[type.head, { fontWeight: '800' }]}>오늘의 공짜</T>
+  <View accessible accessibilityRole="image" accessibilityLabel={NAME} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+    <Mark size={34} field /><T style={[type.head, { fontWeight: '800' }]}>{NAME}</T>
   </View>
 );

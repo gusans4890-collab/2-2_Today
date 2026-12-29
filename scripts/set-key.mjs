@@ -26,7 +26,7 @@ function askHidden(text) {
   });
 }
 
-console.log('\n오늘의 공짜: 공공데이터포털 인증키 넣기\n');
+console.log('\n오늘은 어디로: 공공데이터포털 인증키 넣기\n');
 console.log('인증키를 복사한 뒤 이 창에서 마우스 오른쪽 버튼을 누르면 붙여집니다. 글자는 *로만 보입니다.\n');
 const key = tidyKey(await askHidden('인증키를 붙이고 Enter: '));
 if (key.length < 20) { console.log('\n키가 너무 짧습니다. 저장하지 않았습니다. 다시 열어 주세요.'); process.exit(1); }
