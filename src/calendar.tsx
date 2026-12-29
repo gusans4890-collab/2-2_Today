@@ -55,6 +55,7 @@ export function Calendar({ of, value, onChange, last, count }: { of: 'events' | 
           <Icon name="next" size={16} color={t.sub} />
           {side('끝나는 날', until, 'to')}
         </View>
+        {!until && value === today && <Press label="달력 펼치기" onPress={() => { tick(); open({ kind: 'period', of, at: 'from' }); }} style={s.open}><Icon name="calendar" size={24} color={t.ink} /></Press>}
         {(!!until || value !== today) && <Press label="오늘로 가기" onPress={() => { tick(); onChange(today); }} style={[s.today, { backgroundColor: t.ink }]}><T as="small" style={{ color: t.bg, fontWeight: '700' }}>오늘로</T></Press>}
       </View>
       {!until && <View {...pan.panHandlers} style={s.row}>{week.map((d) => <View key={d} style={s.cell}><Day d={d} on={d === value} now={d === today} off={d > last} count={counts[d] ?? 0} pick={onChange} /></View>)}</View>}
@@ -67,6 +68,7 @@ const s = StyleSheet.create({
   trip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 17, paddingRight: 6 },
   side: { paddingLeft: 14, paddingVertical: 7 },
   half: { flex: 1 },
+  open: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' },
   today: { height: 40, borderRadius: 14, paddingHorizontal: 12, justifyContent: 'center' },
   row: { flexDirection: 'row', marginTop: 8 },
   cell: { flex: 1 },
