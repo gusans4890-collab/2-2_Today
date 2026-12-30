@@ -3,12 +3,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AppState } from 'react-native';
 import { loadFeed, readSet, readText, writeSet, writeText, type Feed } from './feed';
 import { TOSS } from './host';
+import { forget } from './keep';
 import { tossLocate } from './toss';
 import { order, type Point, type Sort } from './order';
 import type { Mode } from './theme';
 import { distanceKm, seoulNow } from './when';
 
-export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'wed' } | { kind: 'poster'; id: string } | { kind: 'period'; of: 'events' | 'shows' | 'markets'; at: 'from' | 'to' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'shows' | 'markets' };
+export type Page = { kind: 'brand' | 'event' | 'market'; id: string } | { kind: 'standing' } | { kind: 'saved' } | { kind: 'legal'; of: 'privacy' | 'terms' | 'license' } | { kind: 'wed' } | { kind: 'poster'; id: string } | { kind: 'period'; of: 'events' | 'shows' | 'markets'; at: 'from' | 'to' } | { kind: 'find'; of: 'events' | 'markets' } | { kind: 'filter'; of: 'events' | 'shows' | 'markets' };
 export type Price = 'all' | 'free' | 'paid';
 export type Toast = { id: number; text: string; undo?: () => void };
 
@@ -29,7 +30,7 @@ function useText<S extends string>(key: string, first: S) {
   return [v, put] as const;
 }
 
-function useStore(open: (p: Page) => void) {
+function useStore(open: (p: Page) => void, restart: () => void) {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [offline, setOffline] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -127,12 +128,15 @@ function useStore(open: (p: Page) => void) {
   }, [locate]);
   useEffect(() => { if (welcomed) autoLocate(); }, [welcomed, autoLocate]);
 
-  return { feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, day, setDay, until, setUntil, cat, setCat, fest, setFest, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, autoLocate, leave, sort, setSort, load, open };
+  /** 저장한 것을 모두 지우고 처음 켰을 때로 돌아간다. */
+  const wipe = useCallback(async () => { await forget(); restart(); }, [restart]);
+
+  return { wipe, feed, offline, failed, loading, now, saved, save, toast, say, hush, rise, goTop, welcomed, endWelcome, got, toggleGot, mine, toggleMine, region, setRegion, gu, setGu, day, setDay, until, setUntil, cat, setCat, fest, setFest, showCat, setShowCat, price, setPrice, showPrice, setShowPrice, mode, setMode, here, whereMsg, locate, autoLocate, leave, sort, setSort, load, open };
 }
 export type Store = ReturnType<typeof useStore>;
 const Ctx = createContext<Store | null>(null);
-export function StoreProvider({ open, children }: { open: (p: Page) => void; children: (s: Store) => ReactNode }) {
-  const s = useStore(open);
+export function StoreProvider({ open, restart, children }: { open: (p: Page) => void; restart: () => void; children: (s: Store) => ReactNode }) {
+  const s = useStore(open, restart);
   return <Ctx.Provider value={s}>{children(s)}</Ctx.Provider>;
 }
 export const useApp = () => useContext(Ctx)!;

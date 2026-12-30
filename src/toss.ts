@@ -1,5 +1,5 @@
 // 토스 앱이 해 주는 일. 토스가 없는 판에서는 아무 일도 하지 않는다. 진짜는 toss.web.ts에 있다.
-export type Shelf = { getItem: (k: string) => Promise<string | null>; setItem: (k: string, v: string) => Promise<void> };
+export type Shelf = { getItem: (k: string) => Promise<string | null>; setItem: (k: string, v: string) => Promise<void>; clearItems: () => Promise<void> };
 /** 토스 위쪽 막대의 뒤로와 안드로이드의 뒤로. 듣는 동안에는 토스가 앱을 닫지 않는다. */
 export const onTossBack = (_back: () => void): (() => void) => () => {};
 /** 앱을 연 주소. 토스가 아니면 null */

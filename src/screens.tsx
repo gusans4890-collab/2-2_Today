@@ -326,7 +326,10 @@ export function My({ top }: { top: number }) {
           <View key={a} style={s.half}><Press label={`${a}, ${b}`} onPress={go} style={[s.member, { height: 60, backgroundColor: t.card, borderColor: 'transparent' }]}><View><T as="small" style={{ fontWeight: '600' }}>{a}</T><Sub style={{ fontSize: 13, lineHeight: 18 }}>{b}</Sub></View><Next /></Press></View>
         ))}
       </View>
-      <T as="tiny" style={[s.source, { color: t.sub }]}>{`${sources} 현위치는 저장하지 않아요. 브랜드와 제휴한 앱이 아니에요.`}</T>
+      <T as="tiny" style={[s.source, { color: t.sub }]}>{`${sources}`}</T>
+      <View style={s.legal}>
+        {([['privacy', '개인정보처리방침'], ['terms', '이용 안내'], ['license', '오픈소스']] as const).map(([of, name]) => <Press key={of} onPress={() => open({ kind: 'legal', of })} label={name} style={s.legalOne}><T as="tiny" style={{ color: t.sub, textDecorationLine: 'underline' }}>{name}</T></Press>)}
+      </View>
     </Screen>
   );
 }
@@ -362,6 +365,8 @@ const s = StyleSheet.create({
   two: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: EDGE - 4 },
   half: { width: '50%', padding: 4 },
   member: { height: 50, borderRadius: 16, borderWidth: 1.5, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  legal: { flexDirection: 'row', paddingHorizontal: EDGE, gap: 18 },
+  legalOne: { height: 44, justifyContent: 'center' },
   source: { paddingHorizontal: EDGE, marginTop: 14, fontWeight: '500', lineHeight: 16 },
   bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: EDGE, marginTop: 10, marginBottom: 2 },
   empty: { alignItems: 'center', gap: 6, paddingHorizontal: 40, paddingTop: 48 },

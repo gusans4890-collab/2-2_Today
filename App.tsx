@@ -16,6 +16,7 @@ import { Detail, Filter, Standing, Wed } from './src/pages';
 import { Period } from './src/period';
 import { PosterView } from './src/card';
 import { Events, Markets, My, SavedList, Today } from './src/screens';
+import { LegalPage } from './src/legal';
 import { StoreProvider, useApp, type Page } from './src/state';
 import { shareOf, share } from './src/share';
 import { ToastBar } from './src/toast';
@@ -27,7 +28,9 @@ if (native) SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = 'today' | 'events' | 'shows' | 'markets' | 'my';
 const TABS = [['today', '오늘', 'gift'], ['events', '행사', 'calendar'], ['shows', '공연', 'mask'], ['markets', '장날', 'store'], ['my', '마이', 'person']] as const;
-const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '쿠폰과 혜택', poster: '포스터', filter: '지역과 순서', period: '기간 고르기', saved: '찜', wed: '문화가 있는 날', find: '찾기' };
+const TITLE: Record<Page['kind'], string> = { brand: '', event: '', market: '', standing: '쿠폰과 혜택', poster: '포스터', filter: '지역과 순서', period: '기간 고르기', saved: '찜', wed: '문화가 있는 날', legal: '', find: '찾기' };
+
+const LEGAL = { privacy: '개인정보처리방침', terms: '이용 안내', license: '오픈소스 라이선스' };
 
 export default function App() {
   const { width, height } = useWindowDimensions();
@@ -58,8 +61,10 @@ function Root({ framed = false }: { framed?: boolean }) {
   const [stack, setStack] = useState<Page[]>([]);
   const open = useCallback((p: Page) => { tick(); setStack((x) => [...x, p]); }, []);
   const pop = useCallback(() => setStack((x) => x.slice(0, -1)), []);
+  const [life, setLife] = useState(0); // 저장한 것을 지우면 앱을 처음부터 다시 시작한다.
+  const restart = useCallback(() => { setStack([]); setLife((n) => n + 1); }, []);
   return (
-    <StoreProvider open={open}>
+    <StoreProvider key={life} open={open} restart={restart}>
       {(st) => {
         const dark = DARK && (st.mode === 'auto' ? system === 'dark' : st.mode === 'dark');
         return (
@@ -210,10 +215,10 @@ function Pushed({ page, top, w, still, under, front, pop }: {
     <Animated.View {...pan.panHandlers} aria-hidden={!front} style={[StyleSheet.absoluteFill, s.push, { backgroundColor: t.bg, transform: [{ translateX: slide.interpolate({ inputRange: [0, 1], outputRange: [w, 0] }) }] }]}>
       <View style={[s.nav, { paddingTop: top }]}>
         {TOSS ? <View style={s.back} /> : <Press label="뒤로" onPress={back} style={s.back}><Icon name="back" size={27} color={t.ink} /></Press>}
-        <T as="row">{TITLE[page.kind]}</T>
+        <T as="row">{page.kind === 'legal' ? LEGAL[page.of] : TITLE[page.kind]}</T>
         {link ? <Press label="공유하기" onPress={() => share(link, say)} style={s.back}><Icon name="share" size={24} color={t.ink} /></Press> : <View style={s.back} />}
       </View>
-      {page.kind === 'standing' ? <Standing /> : page.kind === 'saved' ? <SavedList /> : page.kind === 'wed' ? <Wed /> : page.kind === 'find' ? (page.of === 'events' ? <FindEvent /> : <FindMarket />) : page.kind === 'poster' ? <PosterView id={page.id} /> : page.kind === 'period' ? <Period of={page.of} at={page.at} close={back} /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
+      {page.kind === 'standing' ? <Standing /> : page.kind === 'saved' ? <SavedList /> : page.kind === 'wed' ? <Wed /> : page.kind === 'legal' ? <LegalPage of={page.of} /> : page.kind === 'find' ? (page.of === 'events' ? <FindEvent /> : <FindMarket />) : page.kind === 'poster' ? <PosterView id={page.id} /> : page.kind === 'period' ? <Period of={page.of} at={page.at} close={back} /> : page.kind === 'filter' ? <Filter of={page.of} close={back} /> : <Detail kind={page.kind} id={page.id} />}
     </Animated.View>
   );
 }

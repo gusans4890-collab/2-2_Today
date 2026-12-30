@@ -17,3 +17,8 @@ export async function keep(k: string, v: string) {
   const toss = TOSS ? tossStore() : null;
   await Promise.allSettled([AsyncStorage.setItem(k, v), ...(toss ? [soon(toss.setItem(k, v))] : [])]);
 }
+/** 이 휴대폰에 적어 둔 것을 모두 지운다. */
+export async function forget() {
+  const toss = TOSS ? tossStore() : null;
+  await Promise.allSettled([AsyncStorage.clear(), ...(toss ? [soon(toss.clearItems())] : [])]);
+}
