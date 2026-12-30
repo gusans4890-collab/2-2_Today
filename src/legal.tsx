@@ -6,8 +6,8 @@ import { EDGE, useTheme } from './theme';
 import { Big, Card, Head, Sub, T } from './ui';
 
 export type Legal = 'privacy' | 'terms' | 'license';
-/** 누구에게나 보이는 문의 주소. 콘솔의 고객문의 칸과 같게 적는다. 비어 있으면 문의 칸을 보여 주지 않는다. */
-const CONTACT = '';
+/** 누구에게나 보이는 문의 주소. 콘솔의 고객문의 칸과 같게 적는다. */
+const CONTACT = 'gusans4890@gmail.com';
 const SINCE = '2026년 12월 30일부터 적용해요. 바뀌면 이 화면에 먼저 알려요.';
 
 /** 앱이 실제로 하는 일만 적는다. 밖으로 보내는 것이 늘거나 광고, 통계를 넣으면 여기부터 고친다. */
@@ -33,7 +33,7 @@ const Pairs = ({ list }: { list: [string, string][] }) => {
   return (
     <Card style={s.card}>
       {list.map(([head, text]) => <View key={head} style={s.pair}><T as="row" accessibilityRole="header">{head}</T><T as="small" style={{ color: t.sub }}>{text}</T></View>)}
-      {!!CONTACT && <View style={s.pair}><T as="row" accessibilityRole="header">문의</T><T as="small" selectable style={{ color: t.sub }}>{`${NAME} 개인정보 담당\n${CONTACT}`}</T></View>}
+      <View style={s.pair}><T as="row" accessibilityRole="header">문의</T><T as="small" selectable style={{ color: t.sub }}>{`${NAME} 문의, 개인정보 담당\n${CONTACT}`}</T></View>
       <Sub style={s.tiny}>{SINCE}</Sub>
     </Card>
   );
